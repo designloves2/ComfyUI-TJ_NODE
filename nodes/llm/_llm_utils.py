@@ -152,6 +152,27 @@ _MODEL_FORMAT_FALLBACK = [
 _model_format_data = _load_json_data("model_formats.json", _MODEL_FORMAT_FALLBACK)
 MODEL_FORMAT_OPTIONS = [item["name"] for item in _model_format_data]
 MODEL_FORMAT_INSTRUCTIONS = {item["name"]: item.get("instruction", "") for item in _model_format_data}
+# Entries flagged "complete_system" are full official system prompts (e.g. MiniMax H3 Image T2I / R2I):
+# they are sent without the generic language / output-only lines, and "json_field" names the JSON key
+# whose value is returned as the result (the model answers {"expanded_caption": ..., ...}).
+MODEL_FORMAT_COMPLETE = {item["name"] for item in _model_format_data if item.get("complete_system")}
+MODEL_FORMAT_JSON_FIELD = {item["name"]: item["json_field"] for item in _model_format_data if item.get("json_field")}
+
+
+def extract_json_field(text, field):
+    """Value of `field` from the JSON object in `text`; `text` unchanged when there is none."""
+    import json as _json
+    s = str(text or "").strip()
+    a, b = s.find("{"), s.rfind("}")
+    if a >= 0 and b > a:
+        try:
+            obj = _json.loads(s[a:b + 1])
+            value = obj.get(field) if isinstance(obj, dict) else None
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        except ValueError:
+            pass
+    return s
 
 # ── Aesthetic (편집: nodes/llm/data/aesthetics.json) ────────────────────────
 _AESTHETIC_FALLBACK = [

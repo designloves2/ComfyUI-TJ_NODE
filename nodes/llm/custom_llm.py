@@ -35,7 +35,7 @@ from ._llm_utils import (
     TJ_LLM_CATEGORY, _HANDLER_CLASSES, _free_chat_handler, _free_comfy_vram, _free_llm, _generate_with_textgenerate,
     _is_bad_choice, _load_clip_from_text_encoder, _resolve_text_encoder_path, _strip_thinking_process_block,
     _strip_thinking_tags, _text_encoder_ggufs, _text_encoder_mmproj_options, _text_encoder_model_options,
-    tensor_to_data_uri,
+    tensor_to_data_uri, MODEL_FORMAT_COMPLETE, MODEL_FORMAT_JSON_FIELD, extract_json_field,
 )
 from .image_to_prompt import VISION_TASK_INSTRUCTIONS, VISION_TASK_OPTIONS, TJ_ImageToPrompt
 
@@ -158,6 +158,27 @@ def _image_part(frame, max_px):
     return {"type": "image_url", "image_url": {"url": url}}
 
 
+def _reference_media_content(system, prompt, images, make_part):
+    """User-message content for images. Plain (images, then the prompt) unless the system prompt
+    asks for 'Reference Media' parts (e.g. model_format 'H3 Image R2I'): then every image is
+    preceded by 'Reference Media: <Picture N>, aspect_ratio W:H' and the last text part carries the
+    instruction as 'User Editing Instruction (JSON string)' plus 'User Aspect Ratio Selection: adaptive'.
+    The ratio is that of the image as it reaches this node (a batch shares one size)."""
+    count = images.shape[0]
+    if "Reference Media" not in (system or ""):
+        return [make_part(i) for i in range(count)] + [{"type": "text", "text": prompt}]
+    import math
+    height, width = int(images.shape[1]), int(images.shape[2])
+    g = math.gcd(width, height) or 1
+    parts = []
+    for i in range(count):
+        parts.append({"type": "text", "text": f"Reference Media: <Picture {i + 1}>, aspect_ratio {width // g}:{height // g}"})
+        parts.append(make_part(i))
+    parts.append({"type": "text", "text": "User Editing Instruction (JSON string): " + json.dumps(prompt, ensure_ascii=False)
+                  + "\nUser Aspect Ratio Selection: adaptive"})
+    return parts
+
+
 # ── system-prompt presets (a JSON file in this pack's customLLM folder) ──────────────────────
 
 def load_presets():
@@ -277,7 +298,9 @@ def compose_system(system, model_format=NO_CHOICE, aesthetic="", vision_task=NO_
         parts.append(VISION_TASK_INSTRUCTIONS.get(vision_task, "").strip())
     parts.append(AESTHETIC_DESCRIPTORS.get(aesthetic, ""))
     if model_format != NO_CHOICE and model_format in MODEL_FORMAT_INSTRUCTIONS:
-        parts += [MODEL_FORMAT_INSTRUCTIONS[model_format], LANGUAGE_INSTRUCTION, OUTPUT_ONLY_INSTRUCTION]
+        parts.append(MODEL_FORMAT_INSTRUCTIONS[model_format])
+        if model_format not in MODEL_FORMAT_COMPLETE:  # full official prompts carry their own output rules
+            parts += [LANGUAGE_INSTRUCTION, OUTPUT_ONLY_INSTRUCTION]
     return " ".join(p for p in parts if p)
 
 
@@ -294,7 +317,7 @@ def _http_chat(backend, api_base, model, system, prompt, images, context, max_to
         raise ValueError("No model id set - press Connect & test and pick one.")
     content = prompt
     if images is not None and images.shape[0]:
-        content = [{"type": "text", "text": prompt}] + [_image_part(images[i], max_image_px) for i in range(images.shape[0])]
+        content = _reference_media_content(system, prompt, images, lambda i: _image_part(images[i], max_image_px))
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
     limit = int(max_tokens)
     if int(context) > 0:
@@ -386,8 +409,8 @@ class LLMSession:
             self._load_gguf(vision, seed)
         content = prompt
         if vision:
-            content = [{"type": "image_url", "image_url": {"url": tensor_to_data_uri(images[i:i + 1])}} for i in range(images.shape[0])]
-            content.append({"type": "text", "text": prompt})
+            content = _reference_media_content(system, prompt, images,
+                                               lambda i: {"type": "image_url", "image_url": {"url": tensor_to_data_uri(images[i:i + 1])}})
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
         pieces, finish = [], "stop"
         stream = self._llm.create_chat_completion(messages=messages, max_tokens=int(max_tokens), temperature=float(self.temperature),
@@ -515,6 +538,8 @@ class TJ_CustomLLM:
             text, usage = session.generate(prompt, system, images, max_tokens, seed)
         finally:
             session.close()
+        if model_format in MODEL_FORMAT_JSON_FIELD:
+            text = extract_json_field(text, MODEL_FORMAT_JSON_FIELD[model_format])
         info = f"{backend} · {session.label} · {int((time.time() - started) * 1000)} ms"
         if usage.get("total_tokens"):
             info += f" · {usage.get('prompt_tokens', '?')} in / {usage.get('completion_tokens', '?')} out tokens"
