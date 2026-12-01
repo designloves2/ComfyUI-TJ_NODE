@@ -6,6 +6,13 @@
 ## [Unreleased]
 
 ---
+## [2.30.0] - 2026-12-01
+
+### [Added]
+- LLM (TJ): `model_format` entries `H3 Image T2I` and `H3 Image R2I` with the full official MiniMax H3 Image prompts (the same ones Studio One's prompt writer uses). They are sent as written (no extra language / output-only lines) and the node returns only `expanded_caption` from the JSON answer, so R2I writes `The face in <Picture 1> is <Subject 1>. ...`.
+- LLM (TJ): when the system prompt asks for "Reference Media" parts (H3 Image R2I), each image is sent after a `Reference Media: <Picture N>, aspect_ratio W:H` line and the instruction as `User Editing Instruction (JSON string)` with `User Aspect Ratio Selection: adaptive`. Other prompts send the images unchanged, followed by the prompt.
+
+---
 ## [2.29.0] - 2026-11-25
 
 ### [Added]

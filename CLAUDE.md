@@ -6,7 +6,7 @@
 
 ## 1. 이 저장소는?
 
-ComfyUI 커스텀 노드 팩 (현재 v2.29.0, MIT). 무선(Wireless Set/Get) 워크플로우, 이미지 저장/미리보기,
+ComfyUI 커스텀 노드 팩 (현재 v2.30.0, MIT). 무선(Wireless Set/Get) 워크플로우, 이미지 저장/미리보기,
 LLM 프롬프트 노드, LoRA 분석, Reference Asset Library, MiniMax H3 연동 등 약 100개 노드.
 GitHub: `designloves2/ComfyUI-TJ_NODE`. Comfy Registry와 ComfyUI-Manager 둘 다에 등록됨.
 
@@ -92,9 +92,9 @@ GitHub: `designloves2/ComfyUI-TJ_NODE`. Comfy Registry와 ComfyUI-Manager 둘 �
 - 이 저장소의 노드 이름/입력을 바꾸면 STUDIO_ONE의 그래프 빌더와 웹앱 2종(AI-ONE-STUDIO, Canvers)이 쓰는 지점 확인 필요.
 - Registry 인수인계 이력은 STUDIO_ONE의 `HANDOFF_REGISTRY.md` 참고.
 
-## 8. 현재 진행 상황 (2026-11-25 기준)
+## 8. 현재 진행 상황 (2026-12-01 기준)
 
-- 릴리즈된 최신: v2.29.0 (2026-11-25: Wan SCAIL 샘플러 표시/32배수/경고, 새 노드 Create SCAIL-2 Colored Mask (TJ)·Mask Color Fill (TJ), LLM API 키 `customLLM/.env` 저장, soundfile 가드, 모델 없음 오류 문구, `Node_Update.bat`) / 직전 v2.28.0 (Interrupt, 이미지 입력 n_ubatch 제한, chat_handler 기본값 Qwen2.5-VL, Gemma 채널 토큰 제거) / 직전 v2.27.0 — LLM (TJ)의 `model_format` / `aesthetic` / `vision_task` 입력, 실시간 진행 이벤트 `tj_llm_progress` + 콘솔 `[TJ_LLM]` 줄,
+- 릴리즈된 최신: v2.30.0 (2026-12-01: LLM (TJ) model_format `H3 Image T2I`/`H3 Image R2I` = STUDIO_ONE `h3_image_formats.json`의 공식 MiniMax H3 Image 프롬프트 전체(사용자가 붙여준 판은 잘려 있어 `<Subject N>` 규칙이 빠졌던 게 원인). `complete_system` 항목은 언어/출력 지시를 덧붙이지 않고 원문 전송, `json_field`=expanded_caption만 반환(STUDIO_ONE `_extract_expanded_caption`과 같은 동작). 시스템 프롬프트에 'Reference Media'가 있으면 이미지 앞에 `<Picture N>` 라벨+비율, 마지막에 User Editing Instruction(JSON)+adaptive. 검증: Open Router nemotron-3.5-super-vl, 이미지 3/4장 모두 `<Picture N> is <Subject N>` 형식 확인. 기준은 항상 스튜디오 원 결과. 주의: ComfyUI 입력 폴더는 `C:\AI\input`(--input-directory)) / 직전 v2.29.0 (2026-11-25: Wan SCAIL 샘플러 표시/32배수/경고, 새 노드 Create SCAIL-2 Colored Mask (TJ)·Mask Color Fill (TJ), LLM API 키 `customLLM/.env` 저장, soundfile 가드, 모델 없음 오류 문구, `Node_Update.bat`) / 직전 v2.28.0 (Interrupt, 이미지 입력 n_ubatch 제한, chat_handler 기본값 Qwen2.5-VL, Gemma 채널 토큰 제거) / 직전 v2.27.0 — LLM (TJ)의 `model_format` / `aesthetic` / `vision_task` 입력, 실시간 진행 이벤트 `tj_llm_progress` + 콘솔 `[TJ_LLM]` 줄,
   `</think>` 닫는 태그만 있는 응답 처리. 상세는 `CHANGELOG.md`. 명세: `C:/AI/AI-One-Studio-Canvers/docs/NODE_SPEC_LLM_LIVE_LOG.md`.
 - 확인됨: GGUF 텍스트 / 이미지 입력 실행, 이벤트, 콘솔 줄, 예전 워크플로우 값 보존.
 - 한계: Open Router / Custom / TextGenerate는 시작·끝 이벤트만(스트리밍 없음). 입력 토큰은 근사값이며 Qwen-VL 이미지 입력은 실제보다 작게 나옴.
