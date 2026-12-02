@@ -46,7 +46,7 @@ def _route(method, path):
             try:
                 return await fn(request)
             except lib.LibraryError as exc:
-                status = 404 if exc.code in ("ASSET_MISSING", "PROJECT_NOT_FOUND") else 400
+                status = 404 if exc.code in ("ASSET_MISSING", "PROJECT_NOT_FOUND", "MISSING") else 400
                 return web.json_response({"ok": False, "code": exc.code, "detail": exc.detail}, status=status)
             except (ValueError, KeyError, TypeError) as exc:
                 return web.json_response({"ok": False, "code": "BAD_REQUEST", "detail": str(exc)}, status=400)
@@ -65,8 +65,41 @@ def _asset_or_404(request):
 @_route("get", "/info")
 async def info(request):
     return web.json_response({"ok": True, "root": lib.get_root(), "default_root": lib.default_root(),
-                              "categories": list(lib.CATEGORIES), "limits": lib.LIMITS,
+                              "categories": lib.categories(), "limits": lib.LIMITS,
                               "defaults": lib.DEFAULT_SETTINGS, "asset_count": lib.count_assets()})
+
+
+def _cats(rows):
+    return web.json_response({"ok": True, "categories": rows})
+
+
+@_route("get", "/categories")
+async def categories_list(request):
+    return _cats(lib.category_counts())
+
+
+@_route("post", "/categories/add")
+async def categories_add(request):
+    body = await request.json()
+    return _cats(lib.add_category(body.get("name")))
+
+
+@_route("post", "/categories/rename")
+async def categories_rename(request):
+    body = await request.json()
+    return _cats(lib.rename_category(body.get("name"), body.get("new_name")))
+
+
+@_route("post", "/categories/delete")
+async def categories_delete(request):
+    body = await request.json()
+    return _cats(lib.delete_category(body.get("name"), body.get("move_to")))
+
+
+@_route("post", "/categories/order")
+async def categories_order(request):
+    body = await request.json()
+    return _cats(lib.order_categories(body.get("names")))
 
 
 @_route("post", "/settings")

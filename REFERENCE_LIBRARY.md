@@ -96,7 +96,8 @@ API에서 `"12"`만 넣어도 되고, 예전 형식(`1: Hero [character]`)도 �
 `GET info` · `POST settings` · `GET assets` · `GET assets/{id}` · `POST assets`(업로드) · `POST assets/import`
 (input/output/temp 안의 파일) · `POST sets` · `POST assets/{id}/update`(이름·카테고리 이동·설정) ·
 `POST assets/{id}/delete` · `GET thumb|file|preview/{id}` · `GET/POST projects` · `GET projects/{id}` ·
-`POST projects/{id}/delete` · **`POST resolve`** · `GET bundle/export` · `POST bundle/import` · `POST cache/clear` · `GET check`.
+`POST projects/{id}/delete` · **`POST resolve`** · `GET bundle/export` · `POST bundle/import` · `POST cache/clear` · `GET check` ·
+`GET categories` · `POST categories/add|rename|delete|order` (카테고리 관리; `etc`는 고정, 삭제 시 에셋은 `move_to`(기본 etc)로 이동).
 
 가드: 루프백 + 동일 출처만 허용. 다른 웹 출처(웹 트윈 등)를 허용하려면
 `<ComfyUI user 폴더>/tj_reflib.json`의 `"allowed_origins": ["https://..."]`에 추가(기본은 비어 있음).

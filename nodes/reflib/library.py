@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import re
 import sqlite3
 import threading
@@ -22,7 +23,10 @@ from PIL import Image
 
 from . import media
 
+# Seed / default order only. The live, user-editable list is categories() (table `categories`).
 CATEGORIES = ("character", "background", "prop", "music", "voice", "video", "etc")
+FIXED_CATEGORY = "etc"  # fallback for deletes and unknown categories; cannot be renamed or deleted
+_CATEGORY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 MAX_SET_IMAGES = 10
 LIMITS = {"image": 9, "video": 3, "video_audio": 3, "audio": 3}
 THUMB_SIZE = 256
@@ -109,10 +113,17 @@ def safe_part(text, fallback=""):
     return text or fallback
 
 
+def categories():
+    """Ordered category names (user-editable; seeded with CATEGORIES)."""
+    with db() as conn:
+        return [r[0] for r in conn.execute("SELECT name FROM categories ORDER BY pos, name").fetchall()]
+
+
 def check_category(category):
     category = str(category or "").strip().lower()
-    if category not in CATEGORIES:
-        raise LibraryError("BAD_CATEGORY", f"'{category}' is not one of {', '.join(CATEGORIES)}")
+    names = categories()
+    if category not in names:
+        raise LibraryError("BAD_CATEGORY", f"'{category}' is not one of {', '.join(names)}")
     return category
 
 
@@ -180,6 +191,10 @@ CREATE TABLE IF NOT EXISTS set_items(
     position INTEGER NOT NULL,
     PRIMARY KEY(set_id, position)
 );
+CREATE TABLE IF NOT EXISTS categories(
+    name TEXT PRIMARY KEY,
+    pos INTEGER NOT NULL
+);
 CREATE UNIQUE INDEX IF NOT EXISTS project_alias ON project_items(project_id, alias) WHERE alias IS NOT NULL;
 """
 
@@ -196,6 +211,11 @@ def db():
             if root not in _ready_roots:
                 conn.execute("PRAGMA journal_mode=WAL")
                 conn.executescript(_SCHEMA)
+                if conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0] == 0:
+                    used = [r[0] for r in conn.execute("SELECT DISTINCT category FROM assets").fetchall()]
+                    seed = list(CATEGORIES) + sorted(c for c in used if c not in CATEGORIES)
+                    conn.executemany("INSERT INTO categories(name,pos) VALUES(?,?)", [(c, i) for i, c in enumerate(seed)])
+                    conn.commit()
                 _ready_roots.add(root)
             yield conn
             conn.commit()
@@ -665,3 +685,142 @@ def list_projects():
 def delete_project(project_id):
     with db() as conn:
         conn.execute("DELETE FROM projects WHERE id=?", (project_id,))
+
+
+# ── categories (user-editable) ───────────────────────────────────────────────
+
+def category_counts():
+    """[{name, count}] in order."""
+    with db() as conn:
+        counts = dict(conn.execute("SELECT category, COUNT(*) FROM assets GROUP BY category").fetchall())
+        return [{"name": n, "count": counts.get(n, 0)}
+                for (n,) in conn.execute("SELECT name FROM categories ORDER BY pos, name").fetchall()]
+
+
+def _category_name(name):
+    name = str(name or "").strip().lower()
+    if not _CATEGORY_RE.match(name):
+        raise LibraryError("BAD_NAME", f"'{name}': use 1-32 characters a-z, 0-9 or _")
+    return name
+
+
+def _has_category(conn, name):
+    return conn.execute("SELECT 1 FROM categories WHERE name=?", (name,)).fetchone() is not None
+
+
+def _existing(conn, name):
+    name = str(name or "").strip().lower()
+    if not _has_category(conn, name):
+        raise LibraryError("MISSING", f"category '{name}' does not exist")
+    return name
+
+
+def add_category(name):
+    name = _category_name(name)
+    with db() as conn:
+        if _has_category(conn, name):
+            raise LibraryError("EXISTS", f"category '{name}' already exists")
+        pos = conn.execute("SELECT COALESCE(MAX(pos), -1) + 1 FROM categories").fetchone()[0]
+        conn.execute("INSERT INTO categories(name,pos) VALUES(?,?)", (name, pos))
+    return category_counts()
+
+
+def _undo_moves(moved):
+    for src, dst in reversed(moved):
+        try:
+            os.replace(dst, src)
+        except OSError:
+            pass
+
+
+def _move_category_assets(conn, old, new):
+    """Give every asset of `old` the category `new`; files move <old>/... -> <new>/...
+    Returns the moves; on any error the files already moved are put back."""
+    moved = []
+    try:
+        for row in conn.execute("SELECT id, rel_path FROM assets WHERE category=?", (old,)).fetchall():
+            rel = row["rel_path"]
+            new_rel = new + rel[len(old):] if rel and rel.split("/", 1)[0] == old else rel
+            if new_rel != rel:
+                src, dst = contain(rel), contain(new_rel)
+                if os.path.exists(dst):
+                    raise LibraryError("EXISTS", f"file already exists: {new_rel}")
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                os.replace(src, dst)
+                moved.append((src, dst))
+            conn.execute("UPDATE assets SET category=?, rel_path=?, updated=? WHERE id=?",
+                         (new, new_rel, time.time(), row["id"]))
+    except BaseException:
+        _undo_moves(moved)
+        raise
+    return moved
+
+
+def _cleanup_category_dirs(old):
+    """Old thumbnails are regenerated on demand; drop them and any now-empty folders of `old`."""
+    shutil.rmtree(os.path.join(get_root(), "_thumbs", old), ignore_errors=True)
+    folder = os.path.join(get_root(), old)
+    for dirpath, _dirs, _files in sorted(os.walk(folder), key=lambda t: -len(t[0])):
+        try:
+            os.rmdir(dirpath)  # only succeeds when empty
+        except OSError:
+            pass
+
+
+def rename_category(name, new_name):
+    with db() as conn:
+        name = _existing(conn, name)
+        if name == FIXED_CATEGORY:
+            raise LibraryError("FIXED", f"'{FIXED_CATEGORY}' cannot be renamed")
+        new_name = _category_name(new_name)
+        if new_name == name:
+            return category_counts()
+        if _has_category(conn, new_name):
+            raise LibraryError("EXISTS", f"category '{new_name}' already exists")
+        moved = _move_category_assets(conn, name, new_name)
+        try:
+            conn.execute("UPDATE categories SET name=? WHERE name=?", (new_name, name))
+        except BaseException:
+            _undo_moves(moved)
+            raise
+    _cleanup_category_dirs(name)
+    return category_counts()
+
+
+def delete_category(name, move_to=None):
+    with db() as conn:
+        name = _existing(conn, name)
+        if name == FIXED_CATEGORY:
+            raise LibraryError("FIXED", f"'{FIXED_CATEGORY}' cannot be deleted")
+        target = str(move_to or FIXED_CATEGORY).strip().lower()
+        if target == name or not _has_category(conn, target):
+            raise LibraryError("BAD_TARGET", f"cannot move the assets to '{target}'")
+        moved = _move_category_assets(conn, name, target)
+        try:
+            conn.execute("DELETE FROM categories WHERE name=?", (name,))
+        except BaseException:
+            _undo_moves(moved)
+            raise
+    _cleanup_category_dirs(name)
+    return category_counts()
+
+
+def order_categories(names):
+    names = [str(n or "").strip().lower() for n in (names or [])]
+    with db() as conn:
+        current = {r[0] for r in conn.execute("SELECT name FROM categories").fetchall()}
+        if len(names) != len(set(names)) or set(names) != current:
+            raise LibraryError("BAD_ORDER", "names must list every current category exactly once")
+        conn.executemany("UPDATE categories SET pos=? WHERE name=?", [(i, n) for i, n in enumerate(names)])
+    return category_counts()
+
+
+def ensure_category(name):
+    """Imports: an unknown but valid name is created; an invalid one maps to etc."""
+    try:
+        name = _category_name(name)
+    except LibraryError:
+        return FIXED_CATEGORY
+    if name not in categories():
+        add_category(name)
+    return name

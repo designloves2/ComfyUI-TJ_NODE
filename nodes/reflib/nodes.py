@@ -39,7 +39,7 @@ def _core_int(name, core=None):
 
 def _asset_choices(kind=None):
     try:
-        order = {c: i for i, c in enumerate(lib.CATEGORIES)}
+        order = {c: i for i, c in enumerate(lib.categories())}
         assets = sorted(lib.list_assets(kind=kind, limit=2000), key=lambda a: (order.get(a["category"], 99), a["name"].lower()))
         return ["(none)"] + [lib.asset_label(a) for a in assets]
     except Exception:
@@ -73,12 +73,20 @@ def _video_bytes(video):
         os.remove(path)
 
 
+def _category_choices():
+    try:
+        return lib.categories()
+    except Exception:
+        return list(lib.CATEGORIES)
+
+
 class TJ_RefAssetRegister:
     @classmethod
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "category": (list(lib.CATEGORIES), {"default": "character"}),
+                "category": (_category_choices(), {"default": "character",
+                             "tooltip": "A category deleted after the workflow was saved falls back to etc."}),
                 "name": ("STRING", {"default": "asset"}),
             },
             "optional": {
@@ -109,8 +117,15 @@ class TJ_RefAssetRegister:
     def IS_CHANGED(cls, **kwargs):
         return float("nan")  # registering is idempotent; always run so the result box is filled
 
+    @classmethod
+    def VALIDATE_INPUTS(cls, category=None, **kwargs):
+        return True  # category is checked in run(): a deleted one falls back to etc instead of failing
+
     def run(self, category, name, image=None, audio=None, video=None, as_set=False, subcategory="", alias="",
             tags="", mp=0.0, set_mode="video", prev_items=""):
+        if str(category or "").strip().lower() not in lib.categories():
+            print(f"[TJ_RefLib] category '{category}' no longer exists - using '{lib.FIXED_CATEGORY}'")
+            category = lib.FIXED_CATEGORY
         found = []  # (asset, duplicate, alias)
         defaults = {"mp": mp} if mp else None
         alias = lib.mention_name(alias)

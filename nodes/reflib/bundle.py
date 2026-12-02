@@ -65,6 +65,8 @@ def import_bundle(data):
 
     mapping, duplicates = {}, []
     entries = manifest["assets"]
+    for entry in entries:  # unknown category -> created (an invalid name -> etc)
+        entry["category"] = lib.ensure_category(entry["category"])
     for entry in (e for e in entries if e["kind"] != "set"):
         raw = z.read(f"files/{entry['id']}{entry['ext']}")
         if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
