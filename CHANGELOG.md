@@ -5,6 +5,10 @@
 ---
 ## [Unreleased]
 
+### [Added]
+- Reference Asset Library: user-editable categories (add / rename / delete / reorder) via `/tj_node/reflib/categories*` routes; `etc` is fixed. / 에셋 라이브러리 카테고리 추가·이름변경·삭제·순서변경 API.
+- Floating TJ menu: added RTX Deblur (TJ), Moss Image ONE STUDIO (TJ), Vertex Image ONE STUDIO (TJ). / 플로팅 메뉴에 누락된 3개 추가.
+
 ---
 ## [2.30.0] - 2026-12-01
 

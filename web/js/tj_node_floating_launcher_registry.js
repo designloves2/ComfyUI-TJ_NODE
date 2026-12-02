@@ -58,6 +58,7 @@ export const TJ_LAUNCHER_NODES = [
   { category: "Image", title: "Multi Image Loader (TJ)", type: "Multi Image Loader (TJ)" },
   { category: "Image", title: "Save Image(Primary-TJ)", type: "Save Image(Primary-TJ)" },
   { category: "Image", title: "Save With Original Names (TJ)", type: "Save With Original Names (TJ)" },
+  { category: "Image", title: "RTX Deblur (TJ)", type: "TJ_RTXDeblur" },
   { category: "Image", title: "Batch to Multi Image Output(TJ)", type: "Batch to Multi Image Output(TJ)" },
   { category: "Image", title: "Batch to MinimaxH3 (TJ)", type: "Batch to MinimaxH3 (TJ)" },
   { category: "Image", title: "Save & Preview Image (TJ)", type: "Save & Preview Image (TJ)" },
@@ -149,5 +150,7 @@ export const TJ_LAUNCHER_NODES = [
   { category: "Generator", title: "Anima ONE STUDIO (TJ)", type: "Anima ONE STUDIO (TJ)" },
   { category: "Generator", title: "QWEN IMAGE 2.1 ONE STUDIO (TJ)", type: "QwenImage21OneTJNode" },
   { category: "Generator", title: "ITDA ONE STUDIO (TJ)", type: "ItdaStudioOneTJNode" },
-  { category: "Generator", title: "LTX 2.5 ONE STUDIO (TJ)", type: "LTX25OneTJNode" }
+  { category: "Generator", title: "LTX 2.5 ONE STUDIO (TJ)", type: "LTX25OneTJNode" },
+  { category: "Generator", title: "Moss Image ONE STUDIO (TJ)", type: "MossImageOneTJNode" },
+  { category: "Generator", title: "Vertex Image ONE STUDIO (TJ)", type: "VertexImageOneTJNode" }
 ];
