@@ -344,7 +344,8 @@ def model_inputs(n_ctx=4096):
         "chat_handler": (handler_options, {"default": "Qwen2.5-VL" if "Qwen2.5-VL" in handler_options else handler_options[0],
                                            "tooltip": "Vision handler for the mmproj file. Qwen2.5-VL also works with Gemma 4 and Qwen3.5; Auto-detect falls back to LLaVA 1.5 for other names, which garbles their output."}),
         "n_gpu_layers": ("INT", {"default": -1, "min": -1, "max": 999}),
-        "n_ctx": ("INT", {"default": n_ctx, "min": 512, "max": 131072, "step": 512}),
+        "n_ctx": ("INT", {"default": n_ctx, "min": 512, "max": 131072, "step": 512,
+                          "tooltip": "Minimum context size. Raised automatically when the prompt, images and answer need more (uses more VRAM)."}),
         # ComfyUI TextGenerate
         "text_encoder_name": (_text_encoder_model_options(), {"default": DEFAULT_TEXT_ENCODER_MODEL}),
         "clip_loader_type": (CLIP_LOADER_TYPE_OPTIONS, {"default": "Auto"}),
@@ -358,6 +359,24 @@ def model_inputs(n_ctx=4096):
         "max_image_px": ("INT", {"default": 1024, "min": 0, "max": 8192,
                                  "tooltip": "Longest image edge sent to Open Router / Custom (downscale only). 0 = original size."}),
     }
+
+
+def _needed_n_ctx(system, prompt, images, max_tokens):
+    """Rough context size a GGUF call needs, rounded up to 4096. Estimated before loading, so errs high:
+    ~3.5 ASCII chars or 1 other char per token, 1 image token per 28x28 px (Qwen-VL), plus room for the answer."""
+    text = f"{system or ''}{prompt or ''}"
+    ascii_chars = sum(c < "" for c in text)
+    tokens = ascii_chars / 3.5 + (len(text) - ascii_chars) + 512
+    if images is not None and images.shape[0] > 0:
+        count, height, width = images.shape[0], images.shape[1], images.shape[2]
+        tokens += count * min(max(height * width // 784, 1024), 16384)
+    tokens += min(int(max_tokens), 8192)
+    return min(int(-(-tokens // 4096) * 4096), 131072)
+
+
+def _is_context_error(error):
+    text = str(error)
+    return "n_ctx" in text or "context window" in text
 
 
 class LLMSession:
@@ -402,6 +421,24 @@ class LLMSession:
         self._vision = vision
 
     def _gguf(self, system, prompt, images, max_tokens, seed, progress):
+        """n_ctx is the minimum: it grows when the input needs more, and once more if llama.cpp still says it is full."""
+        needed = _needed_n_ctx(system, prompt, images, max_tokens)
+        if needed > int(self.n_ctx):
+            print(f"[TJ_LLM] n_ctx {self.n_ctx} -> {needed} (auto, to fit the input and the answer)")
+            self.close()
+            self.n_ctx = needed
+        try:
+            return self._gguf_once(system, prompt, images, max_tokens, seed, progress)
+        except (RuntimeError, ValueError) as error:
+            if not _is_context_error(error) or progress.out_tokens or int(self.n_ctx) >= 131072:
+                raise
+            bigger = min(int(self.n_ctx) * 2, 131072)
+            print(f"[TJ_LLM] context full, retrying with n_ctx {self.n_ctx} -> {bigger}")
+            self.close()
+            self.n_ctx = bigger
+            return self._gguf_once(system, prompt, images, max_tokens, seed, progress)
+
+    def _gguf_once(self, system, prompt, images, max_tokens, seed, progress):
         vision = images is not None and images.shape[0] > 0
         if self._llm is not None and vision and not self._vision:
             self.close()
