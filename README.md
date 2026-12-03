@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.30.0
+# ✨ TJ_NODE v2.31.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -27,10 +27,28 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
 
+## 🧠 LLM (TJ) n_ctx 자동 조절 · 에셋 카테고리 관리 — v2.31.0
+
+GGUF / llama.cpp의 `n_ctx`는 **최소값**입니다. 시스템 프롬프트·이미지·답이 더 크면 모델을 올리기 전에 자동으로 늘립니다
+(`LLM (TJ)`, `Scene Maker (TJ)`). Reference Asset Library는 카테고리를 추가·이름변경·삭제·순서변경할 수 있습니다(REST, STUDIO_ONE 관리 화면용).
+플로팅 TJ 메뉴에 `RTX Deblur`, `Moss Image ONE STUDIO`, `Vertex Image ONE STUDIO`를 추가했습니다.
+`n_ctx` now grows automatically when the input needs it; library categories are editable.
+
+## 🧩 H3 Image 프롬프트 포맷 — v2.30.0
+
+`LLM (TJ)`의 `model_format`에 `H3 Image T2I` / `H3 Image R2I`(MiniMax H3 Image 공식 프롬프트, STUDIO_ONE 프롬프트 라이터와 동일).
+결과는 JSON 응답의 `expanded_caption`만 반환하고, R2I는 이미지마다 `<Picture N>` 라벨을 붙여 보냅니다.
+
+## 🎭 SCAIL-2 마스크 노드 · Node_Update.bat — v2.29.0
+
+`Create SCAIL-2 Colored Mask (TJ)`(인물 가장자리를 N픽셀 확장/축소), `Mask Color Fill (TJ)`, LLM API 키 `customLLM/.env` 저장,
+`Node_Update.bat`(더블클릭 업데이트), Wan SCAIL 샘플러의 32배수 보정과 마스크 경고.
+
 ## 🧠 LLM (TJ): Interrupt · 이미지 입력 속도 · chat_handler 기본값 — v2.28.0
- 중인 GGUF / llama.cpp 생성을 Interrupt로 바로 멈출 수 있습니다. 이미지 입력 시 llama.cpp 배치 크기를 2048로 제한해서 큰 
-_ctx에서도 VRAM이 넘치지 않습니다(이전엔 
-_ctx에 비례해 느려짐). chat_handler 기본값은 Qwen2.5-VL이고(Gemma 4 / Qwen3.5 이미지 입력에도 맞음), strip_thinking이 Gemma의 <|channel>thought 토큰을 지웁니다.
+
+실행 중인 GGUF / llama.cpp 생성을 Interrupt로 바로 멈출 수 있습니다. 이미지 입력 시 llama.cpp 배치 크기를 2048로 제한해서 큰 `n_ctx`에서도
+VRAM이 넘치지 않습니다(이전엔 `n_ctx`에 비례해 느려짐). `chat_handler` 기본값은 `Qwen2.5-VL`이고(Gemma 4 / Qwen3.5 이미지 입력에도 맞음),
+`strip_thinking`이 Gemma의 `<|channel>thought` 토큰을 지웁니다.
 
 ## 🧠 LLM (TJ): 프롬프트 항목 · 실시간 진행 로그 — v2.27.0
 
@@ -1289,8 +1307,11 @@ GGUF `general.architecture` 태그를 미리 알 수 없어서(TXT_ARCH_LIST 에
 * 입력: `backend`, `prompt`(링크 가능), `system_preset`/`system_prompt`, `images`(선택, 배치 전체 전송), `clip`(TextGenerate),
   `max_tokens`, `temperature`, `seed`, `strip_thinking`, `cache_same_input`(기본 꺼짐: 매번 호출)
 * 출력: `text`, `info`(백엔드 · 모델 · 시간 · 토큰)
-* **API 키**: 노드의 키 칸 → `Connect & test`로 서버 **메모리에만** 전달(워크플로우/디스크에 저장 안 됨, ComfyUI 재시작 시 다시 입력).
-  Open Router는 환경변수 `OPENROUTER_API_KEY`도 사용. 공개 주소는 HTTPS만, HTTP는 localhost/LAN만 허용.
+* **`n_ctx`(GGUF)**: 최소값입니다. 프롬프트·이미지·`max_tokens`가 더 크면 4096 단위로 자동으로 늘리고 콘솔에 `[TJ_LLM] n_ctx ... (auto)`를 남깁니다.
+  커질수록 VRAM을 더 씁니다.
+* **`model_format`**: `H3 Image T2I` / `H3 Image R2I`는 공식 MiniMax H3 Image 프롬프트를 원문 그대로 보내고 `expanded_caption`만 반환합니다.
+* **API 키**: 노드의 키 칸 → `Connect & test`를 한 번 누르면 `customLLM/.env`(git 제외)에 저장되고, 재시작 후에도 자동으로 읽습니다
+  (워크플로우에는 저장 안 됨). Open Router는 `OPENROUTER_API_KEY`를 사용합니다. 공개 주소는 HTTPS만, HTTP는 localhost/LAN만 허용.
 * **시스템 프롬프트 프리셋**: 목록에서 고르면 `system_prompt`가 채워지고, `새로 저장`/`수정 저장`/`삭제`(두 번 눌러 확인)로 관리.
   저장 위치 `customLLM/system_prompts.json`(git 제외).
 * CATEGORY: `✨ TJ_Node/LLM`
@@ -1317,6 +1338,7 @@ MiniMax H3 레퍼런스(이미지 / 영상 / 오디오)를 **한 번 등록해 �
   이름이 유효하고 겹치지 않으면 `@Hero`처럼 사용 가능, `report.attached[].mention`에 각 에셋의 토큰 표시), 매칭 검수(`off|warn|strict`),
   `compress_refs`(토큰 1/4) / `encode_cache`(VAE 인코딩 캐시) 스위치
 * `MiniMax H3 Image to Video (TJ)` — 첫/마지막 프레임을 이미지 연결 또는 에셋 콤보로 지정
+* **카테고리 관리**: 추가·이름변경·삭제·순서변경 REST(`/tj_node/reflib/categories`). `etc`는 고정입니다.
 * CATEGORY: `✨ TJ_Node/Reference`
 
 ---
@@ -1360,6 +1382,16 @@ Wan 2.1 SCAIL-2의 **generate + extend 그래프를 한 노드로** 접은 샘�
 * `color_match` / `color_anchor` — 확장 구간에서 색이 밀리는 것을 보정
 * 출력: `images`, `frame_count`
 * CATEGORY: `✨ TJ_Node/Video`
+
+---
+
+## ✨ Create SCAIL-2 Colored Mask (TJ) / Mask Color Fill (TJ)
+
+* `Create SCAIL-2 Colored Mask (TJ)` — 코어 `SCAIL2ColoredMask`를 실행한 뒤 `pose_mask_offset` / `reference_mask_offset`(-64~64)으로 인물
+  가장자리를 늘리거나(+) 줄입니다(-). `-1`은 어느 모드에서나 인물 주변에 남은 배경색을 깎습니다. 출력 `pose_video_mask`, `reference_image_mask`.
+  CATEGORY: `✨ TJ_Node/Video`
+* `Mask Color Fill (TJ)` — `MASK`를 지정한 색으로 칠해 `IMAGE`로 만듭니다. `mask_offset`, `feather`, SCAIL-2 방식 흑/백 배경
+  (`replacement_mode`, `use_as`). 출력 `image`, `mask`. CATEGORY: `✨ TJ_Node/Image`
 
 ---
 

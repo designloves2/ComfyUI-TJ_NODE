@@ -5,6 +5,9 @@
 ---
 ## [Unreleased]
 
+---
+## [2.31.0] - 2026-12-03
+
 ### [Changed]
 - LLM (TJ) / Scene Maker, GGUF backend: `n_ctx` is now a minimum and grows automatically when the system prompt, images and answer need more (fixes `You MUST increase n_ctx`). / `n_ctx`는 최소값이 되고, 입력이 크면 자동으로 늘어납니다.
 

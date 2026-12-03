@@ -50,6 +50,21 @@ assetDB/
 
 한도(코어 기준): 이미지 9 / 영상 3 / 영상 소리 3 / 단독 오디오 3. 초과하면 `LIMIT_EXCEEDED`.
 
+## 카테고리 관리 (v2.31.0)
+
+처음에는 `character, background, prop, music, voice, video, etc` 7개이며, 목록과 순서는 `index.sqlite`의 `categories` 테이블에 저장합니다.
+`GET /tj_node/reflib/categories` → `{ok, categories:[{name,count}]}`.
+
+| `POST /tj_node/reflib/categories/…` | 본문 | 오류 코드 |
+|---|---|---|
+| `add` | `{name}` | `BAD_NAME`, `EXISTS` |
+| `rename` | `{name, new_name}` (파일 이동, 실패 시 원복) | `MISSING`, `EXISTS`, `BAD_NAME`, `FIXED` |
+| `delete` | `{name, move_to="etc"}` (에셋을 먼저 이동) | `MISSING`, `FIXED`, `BAD_TARGET` |
+| `order` | `{names:[...]}` (현재 전체를 한 번씩) | `BAD_ORDER` |
+
+이름은 `[a-z0-9_]` 1~32자. `etc`는 이름변경·삭제 불가. 삭제된 카테고리로 저장된 Register 노드는 `etc`에 저장하고, 번들 가져오기의
+없는 카테고리는 새로 만듭니다(이름 규칙에 안 맞으면 `etc`).
+
 ## 콤보 값 형식 (폴더처럼 보이기)
 
 에셋 콤보 값은 `카테고리/하위카테고리/이름 [id:번호]` 입니다. 예: `character/demo/Hero [id:1]`, `background/Room [id:2]`.
