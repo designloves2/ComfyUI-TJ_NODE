@@ -6,6 +6,12 @@
 ## [Unreleased]
 
 ---
+## [2.34.0] - 2026-12-05
+
+### [Fixed]
+- Camera Control (TJ): left and right were reversed in the view phrases; swapped. The panel's dropdown names match. / 방향 문구의 왼쪽·오른쪽이 반대여서 서로 바꿨고, 패널 드롭다운 이름도 맞춤.
+
+---
 ## [2.33.0] - 2026-12-05
 
 ### [Changed]

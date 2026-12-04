@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.33.0
+# ✨ TJ_NODE v2.34.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -31,7 +31,7 @@ The newest nodes in the pack — some are pre-release / still being tested (see
 
 3D 패널에서 카메라를 조절하면 영어 카메라 문구가 나옵니다. `camera_prompt`를 `LLM (TJ)`의 `camera_info`에 연결하면 사용자 프롬프트와
 묶어서 보냅니다. A 3D panel that writes the camera part of your prompt.
-v2.33.0: 방향 문구가 left/right를 앞에 명시합니다(`a right front three-quarter view, ...`). View phrases now name the side first.
+v2.33.0: 방향 문구가 left/right를 앞에 명시합니다(`a right front three-quarter view, ...`, v2.34.0에서 좌우 반전을 바로잡음 / left-right swap fixed in v2.34.0). View phrases now name the side first.
 
 ## 🧠 LLM (TJ) n_ctx 자동 조절 · 에셋 카테고리 관리 — v2.31.0
 
