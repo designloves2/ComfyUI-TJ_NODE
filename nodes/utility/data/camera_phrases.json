@@ -1,13 +1,13 @@
 {
   "view": {
     "0": "a front-facing view",
-    "45": "a front three-quarter view, facing toward screen-left",
-    "90": "a left-facing profile",
-    "135": "a rear three-quarter view, facing toward screen-left",
+    "45": "a left front three-quarter view, facing toward screen-left",
+    "90": "a left side profile view, facing toward screen-left",
+    "135": "a left rear three-quarter view, facing toward screen-left",
     "180": "a back-facing view",
-    "225": "a rear three-quarter view, facing toward screen-right",
-    "270": "a right-facing profile",
-    "315": "a front three-quarter view, facing toward screen-right"
+    "225": "a right rear three-quarter view, facing toward screen-right",
+    "270": "a right side profile view, facing toward screen-right",
+    "315": "a right front three-quarter view, facing toward screen-right"
   },
   "height": {
     "ground": "with the camera low to the ground",

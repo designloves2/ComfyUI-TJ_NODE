@@ -6,6 +6,12 @@
 ## [Unreleased]
 
 ---
+## [2.33.0] - 2026-12-05
+
+### [Changed]
+- Camera Control (TJ): the view phrases name the side first (`a right front three-quarter view, facing toward screen-right`, `a left side profile view, ...`). / 방향 문구에 left/right를 명확히 넣음.
+
+---
 ## [2.32.0] - 2026-12-05
 
 ### [Added]
