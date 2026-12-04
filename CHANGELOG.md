@@ -6,6 +6,13 @@
 ## [Unreleased]
 
 ---
+## [2.32.0] - 2026-12-05
+
+### [Added]
+- Camera Control (TJ): a 3D panel that turns camera azimuth / height / angle / distance / framing / lens / focus into an English camera prompt. The 3D scene and controls are those of ONE STUDIO's ANGLE panel (drag the ring / arc / rod). The optional image is only passed through and shown on the board in the middle. Phrases: `nodes/utility/data/camera_phrases.json`. / 3D 패널로 카메라 프롬프트를 만드는 노드.
+- LLM (TJ): `camera_info` input. Its text is added after the user prompt and sent as one user message, with any `model_format`. / 카메라 문구를 사용자 프롬프트와 묶어 보냄.
+
+---
 ## [2.31.0] - 2026-12-03
 
 ### [Changed]

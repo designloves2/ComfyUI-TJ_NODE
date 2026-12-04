@@ -1,0 +1,63 @@
+{
+  "view": {
+    "0": "a front-facing view",
+    "45": "a front three-quarter view, facing toward screen-left",
+    "90": "a left-facing profile",
+    "135": "a rear three-quarter view, facing toward screen-left",
+    "180": "a back-facing view",
+    "225": "a rear three-quarter view, facing toward screen-right",
+    "270": "a right-facing profile",
+    "315": "a front three-quarter view, facing toward screen-right"
+  },
+  "height": {
+    "ground": "with the camera low to the ground",
+    "waist": "with the camera at waist height",
+    "seated": "with the camera at seated eye level",
+    "standing": "with the camera at standing eye level",
+    "above": "with the camera above head height",
+    "overhead": "with the camera straight overhead"
+  },
+  "angle": {
+    "low": "a low angle looking up",
+    "eye": "an eye-level angle looking straight on",
+    "high": "a high angle looking down",
+    "overhead": "a top-down angle looking straight down"
+  },
+  "lateral": {
+    "center": "",
+    "left": "positioned slightly left of center",
+    "right": "positioned slightly right of center",
+    "shoulder": "positioned just behind the shoulder of a person in the foreground"
+  },
+  "distance": {
+    "ecu": "an extreme close-up",
+    "cu": "a close-up",
+    "mcu": "a medium close-up",
+    "waist": "a waist-up shot",
+    "knee": "a knee-up shot",
+    "full": "a full-length shot of the entire body or object",
+    "wide": "a wide shot showing the surroundings"
+  },
+  "frame_pos": {
+    "none": "",
+    "left": "The subject is placed in the left third of the frame.",
+    "center": "The subject is centered in the frame.",
+    "right": "The subject is placed in the right third of the frame."
+  },
+  "lens": {
+    "none": "",
+    "24": "a 24mm wide-angle lens",
+    "35": "a 35mm lens",
+    "50": "a 50mm lens",
+    "85": "an 85mm lens",
+    "135": "a 135mm telephoto lens"
+  },
+  "focus": {
+    "none": "",
+    "eyes": "Sharp focus on the eyes, with the background softly blurred.",
+    "subject": "The subject is sharp, with the background softly blurred.",
+    "deep": "Both the subject and the background are sharp."
+  },
+  "template": "The image is {distance} showing {view} of the subject, taken {height} at {angle}{lateral}{lens}.",
+  "subject": "The subject is the one shown in the reference image, with the same identity and appearance. The viewpoint, distance and framing follow the camera description."
+}

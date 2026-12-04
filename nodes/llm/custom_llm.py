@@ -513,6 +513,14 @@ class LLMSession:
         self._llm = self._handler = None
 
 
+def join_camera_info(prompt, camera_info):
+    """The user prompt and the camera description go to the model as one user message."""
+    camera = str(camera_info or "").strip()
+    if not camera:
+        return prompt
+    return "\n\n".join(x for x in (str(prompt or "").strip(), camera) if x)
+
+
 class TJ_CustomLLM:
     @classmethod
     def INPUT_TYPES(cls):
@@ -545,6 +553,8 @@ class TJ_CustomLLM:
                 "aesthetic": (AESTHETIC_OPTIONS, {"default": AESTHETIC_OPTIONS[0], "tooltip": "Appends a visual-style description to the system prompt."}),
                 "vision_task": ([NO_CHOICE] + VISION_TASK_OPTIONS, {"default": NO_CHOICE,
                                 "tooltip": "Only used when images are connected: appends that image-analysis instruction to the system prompt."}),
+                "camera_info": ("*", {"tooltip": "Link camera_prompt of Camera Control (TJ). It is added after the prompt "
+                                                 "and sent as one user message."}),
             },
         }
 
@@ -565,7 +575,8 @@ class TJ_CustomLLM:
             gguf_model="", mmproj_file=MMPROJ_NONE, chat_handler="Auto-detect", n_gpu_layers=-1, n_ctx=4096,
             text_encoder_name="", clip_loader_type="Auto", api_base="", model="", context=0, max_image_px=1024,
             max_tokens=2000, temperature=0.7, seed=0, strip_thinking=True, mtp=True, model_format=NO_CHOICE,
-            aesthetic="", vision_task=NO_CHOICE, **kw):
+            aesthetic="", vision_task=NO_CHOICE, camera_info="", **kw):
+        prompt = join_camera_info(prompt, camera_info)
         system = compose_system(system_prompt.strip() or _preset_text(system_preset), model_format, aesthetic, vision_task,
                                 images is not None and images.shape[0] > 0)
         started = time.time()

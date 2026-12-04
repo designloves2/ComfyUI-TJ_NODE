@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.31.0
+# ✨ TJ_NODE v2.32.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -26,6 +26,11 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 [CHANGELOG.md](CHANGELOG.md) 참고). 자세한 옵션은 하단 섹션 참고.
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
+
+## 🎥 Camera Control (TJ) — 3D 카메라 프롬프트 — v2.32.0
+
+3D 패널에서 카메라를 조절하면 영어 카메라 문구가 나옵니다. `camera_prompt`를 `LLM (TJ)`의 `camera_info`에 연결하면 사용자 프롬프트와
+묶어서 보냅니다. A 3D panel that writes the camera part of your prompt.
 
 ## 🧠 LLM (TJ) n_ctx 자동 조절 · 에셋 카테고리 관리 — v2.31.0
 
@@ -1392,6 +1397,18 @@ Wan 2.1 SCAIL-2의 **generate + extend 그래프를 한 노드로** 접은 샘�
   CATEGORY: `✨ TJ_Node/Video`
 * `Mask Color Fill (TJ)` — `MASK`를 지정한 색으로 칠해 `IMAGE`로 만듭니다. `mask_offset`, `feather`, SCAIL-2 방식 흑/백 배경
   (`replacement_mode`, `use_as`). 출력 `image`, `mask`. CATEGORY: `✨ TJ_Node/Image`
+
+---
+
+## ✨ Camera Control (TJ)
+
+* 입력: `image`(선택, 그대로 통과 · 내용 분석 없음), `base_prompt`. 이미지가 연결되면 `reference` 모드, 없으면 `text` 모드(자동).
+* 출력: `image`, `full_prompt`(base_prompt + 카메라 문구), `camera_prompt`(카메라 문구만).
+* 패널 디자인과 3D 장면은 ONE STUDIO의 ANGLE 패널과 같습니다. 3D에서 **분홍 링 = 방향(45°), 청록 호 = 높이, 노란 막대 = 거리**를 잡고 끌면 아래 H/V/Z 값이 바뀌고, 값을 고르면 3D가 따라갑니다. 휠 = 거리.
+* 앵글·좌우·배치·렌즈·초점·피사체 방향은 드롭다운(피사체 방향은 `text` 모드에서만). ↺ = 초기화, 프롬프트 상자 클릭 = 복사.
+* 문구 수정: `nodes/utility/data/camera_phrases.json` (재시작 필요 없음).
+* `LLM (TJ)`와 연결: `camera_prompt` → `camera_info`.
+* CATEGORY: `✨ TJ_Node/Utility`
 
 ---
 

@@ -48,6 +48,7 @@ export const TJ_LAUNCHER_NODES = [
   { category: "Utility", title: "Universal Calculator (TJ)", type: "Universal Calculator (TJ)" },
   { category: "Utility", title: "Video Grid Comparer (TJ)", type: "Video Grid Comparer (TJ)" },
   { category: "Utility", title: "Resolution (TJ)", type: "Resolution (TJ)" },
+  { category: "Utility", title: "Camera Control (TJ)", type: "TJ_CameraPanel" },
   { category: "Utility", title: "PromptDBSave(TJ)", type: "PromptDBSave(TJ)" },
   { category: "Utility", title: "PromptDBLoader(TJ)", type: "PromptDBLoader(TJ)" },
   { category: "Utility", title: "PromptDBBridge(TJ)", type: "PromptDBBridge(TJ)" },
