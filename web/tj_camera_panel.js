@@ -10,23 +10,23 @@ import { api } from "../../scripts/api.js";
 const NODE_CLASS = "TJ_CameraPanel";
 const OUTPUT_NAMES = ["image", "full_prompt", "camera_prompt"];
 
-const COL_H = "#e91e8c", COL_V = "#00e5c8", COL_Z = "#ffd740", ACCENT = "#7612DA";
+const COL_H = "#e91e8c", COL_V = "#00e5c8", COL_Z = "#ffd740", COL_Y = "#ff8c1a", ACCENT = "#7612DA";
 
 const DEFAULT_STATE = {
     version: 1, azimuth: 0, subject_heading: 0, height: "standing", angle: "eye",
     lateral: "center", distance: "waist", frame_pos: "none", lens: "50", focus: "none",
 };
 
-const HEIGHTS = [["ground", "바닥"], ["waist", "허리", true], ["seated", "앉은 눈높이"], ["standing", "선 눈높이"], ["above", "머리 위"], ["overhead", "바로 위"]];
-const ANGLE_BUTTONS = [["low", "로우 앵글"], ["eye", "아이 레벨"], ["high", "하이 앵글"]];
+const HEIGHTS = [["ground", "ground"], ["waist", "waist", true], ["seated", "seated eye"], ["standing", "standing eye"], ["above", "above head"], ["overhead", "overhead"]];
+const ANGLE_BUTTONS = [["low", "low angle"], ["eye", "eye level"], ["high", "high angle"]];
 const ANGLES = { ground: ["low", "eye"], waist: ["eye", "low", "high"], seated: ["eye", "low", "high"], standing: ["eye", "low", "high"], above: ["high", "eye"], overhead: ["high"] };
-const DISTANCES = [["ecu", "초근접"], ["cu", "얼굴"], ["mcu", "가슴 위"], ["waist", "허리 위", true], ["knee", "무릎 위", true], ["full", "전신"], ["wide", "원경"]];
-const LATERALS = [["center", "중앙"], ["left", "왼쪽으로"], ["right", "오른쪽으로"], ["shoulder", "어깨 너머"]];
-const FRAMES = [["none", "지정 안 함"], ["left", "왼쪽 1/3"], ["center", "중앙"], ["right", "오른쪽 1/3"]];
-const LENSES = [["none", "지정 안 함"], ["24", "24mm"], ["35", "35mm"], ["50", "50mm"], ["85", "85mm"], ["135", "135mm"]];
-const FOCUSES = [["none", "지정 안 함"], ["eyes", "눈", true], ["subject", "인물 전체"], ["deep", "전체 선명"]];
+const DISTANCES = [["ecu", "extreme close-up"], ["cu", "close-up"], ["mcu", "chest up"], ["waist", "waist up", true], ["knee", "knee up", true], ["full", "full body"], ["wide", "wide shot"]];
+const LATERALS = [["center", "center"], ["left", "to the left"], ["right", "to the right"], ["shoulder", "over the shoulder"]];
+const FRAMES = [["none", "not set"], ["left", "left third"], ["center", "center"], ["right", "right third"]];
+const LENSES = [["none", "not set"], ["24", "24mm"], ["35", "35mm"], ["50", "50mm"], ["85", "85mm"], ["135", "135mm"]];
+const FOCUSES = [["none", "not set"], ["eyes", "eyes", true], ["subject", "whole subject"], ["deep", "all sharp"]];
 
-const VIEW_NAMES = { 0: "정면", 45: "오른쪽 앞 3/4 (화면 오른쪽 향함)", 90: "오른쪽 옆모습", 135: "오른쪽 뒤 3/4 (화면 오른쪽 향함)", 180: "뒷모습", 225: "왼쪽 뒤 3/4 (화면 왼쪽 향함)", 270: "왼쪽 옆모습", 315: "왼쪽 앞 3/4 (화면 왼쪽 향함)" };
+const VIEW_NAMES = { 0: "front view", 45: "right front 3/4", 90: "right side", 135: "right rear 3/4", 180: "back view", 225: "left rear 3/4", 270: "left side", 315: "left front 3/4" };
 
 const rad = (d) => (d * Math.PI) / 180;
 const mod = (a, n) => ((a % n) + n) % n;
@@ -59,7 +59,8 @@ const H_OFFSET = 320;   // display H=0 maps to world azimuth 320°
 
 const COL_CAM = "#e91e8c";
 
-// positions of this node's steps on the original's arc (degrees) and rod (1..10)
+// positions of the steps on the arc (angle, degrees), the height bar (same scale) and the rod (1..10)
+const ANGLE_V = { low: -30, eye: 0, high: 45 };
 const HEIGHT_V = { ground: -40, waist: -25, seated: -12, standing: 0, above: 35, overhead: 70 };
 const DIST_Z = { ecu: 1, cu: 2.3, mcu: 3.6, waist: 5, knee: 6.5, full: 8, wide: 10 };
 const nearestKey = (table, value) => Object.keys(table).reduce((b, k) => (Math.abs(table[k] - value) < Math.abs(table[b] - value) ? k : b));
@@ -136,6 +137,14 @@ function createScene(st, onChange) {
     t = Math.max(0.05, Math.min(0.95, t));
     const px = sub[0]+t*dx, py = sub[1]+t*dy;
     return { dist:Math.hypot(mx-px, my-py), value: Z_MIN + t*(Z_MAX-Z_MIN) };
+  }
+
+  // Height bar: a vertical line fixed at the left edge. V_MIN at the bottom, V_MAX at the top.
+  const BAR_X = 14, BAR_TOP = CY - R * 1.15, BAR_BOTTOM = CY + R * 0.8;
+  const barY = value => BAR_BOTTOM - (value - V_MIN) / (V_MAX - V_MIN) * (BAR_BOTTOM - BAR_TOP);
+  function nearestOnBar(mx, my) {
+    const y = Math.max(BAR_TOP, Math.min(BAR_BOTTOM, my));
+    return { dist:Math.hypot(mx - BAR_X, my - y), value:V_MIN + (BAR_BOTTOM - y) / (BAR_BOTTOM - BAR_TOP) * (V_MAX - V_MIN) };
   }
 
   // ── Draw helpers ─────────────────────────────────────────────────────────────
@@ -254,6 +263,9 @@ function createScene(st, onChange) {
     const [vsx,vsy]=proj(ARC_R*Math.cos(vr)*Math.sin(worldHr), ARC_R*Math.sin(vr), ARC_R*Math.cos(vr)*Math.cos(worldHr));
     pts.v.sx=vsx; pts.v.sy=vsy;
 
+    // Height bar at the left edge
+    glowLine([[BAR_X, BAR_BOTTOM], [BAR_X, BAR_TOP]], COL_Y, 3, 0.88);
+
     // View plane: V is NEGATED so dragging slider up tilts image down, down tilts image up
     const vr_plane = -vr;
     const right=[Math.cos(planeHr),0,-Math.sin(planeHr)];
@@ -332,14 +344,15 @@ function createScene(st, onChange) {
     // ── Control dots (all flat circles, same style) ────────────────────────────
     flatDot(zpx, zpy, 6, COL_Z);   // Z — gold
     flatDot(hsx, hsy, 6, COL_H);   // H — pink
-    flatDot(vsx, vsy, 6, COL_V);   // V — teal
+    flatDot(vsx, vsy, 6, COL_V);   // V — teal (angle)
+    flatDot(BAR_X, barY(st.cameraHeight ?? 0), 6, COL_Y);   // height — orange
   }
 
   // ── Click-and-hold drag interaction ─────────────────────────────────────────
   const THRESH_RING = 15;
   const THRESH_ARC  = 15;
   const THRESH_ROD  = 13;
-  let dragging = null;  // 'h' | 'v' | 'z' | null
+  let dragging = null;  // 'h' | 'v' | 'y' | 'z' | null
 
   function getScaled(e) {
     const rect=cv.getBoundingClientRect(), s=W/Math.min(rect.width,rect.height);
@@ -350,7 +363,9 @@ function createScene(st, onChange) {
     const ring = nearestOnRing(mx, my);
     const arc  = nearestOnArc(mx, my);
     const rod  = nearestOnRod(mx, my);
+    const bar  = nearestOnBar(mx, my);
     const cands = [];
+    if (bar.dist  < THRESH_ARC)  cands.push({ axis:'y', dist:bar.dist,  val:bar.value  });
     if (ring.dist < THRESH_RING) cands.push({ axis:'h', dist:ring.dist, val:ring.value });
     if (arc.dist  < THRESH_ARC)  cands.push({ axis:'v', dist:arc.dist,  val:arc.value  });
     if (rod.dist  < THRESH_ROD)  cands.push({ axis:'z', dist:rod.dist,  val:rod.value  });
@@ -377,6 +392,7 @@ function createScene(st, onChange) {
     let val;
     if (dragging === 'h')      val = nearestOnRing(mx, my).value;
     else if (dragging === 'v') val = nearestOnArc(mx, my).value;
+    else if (dragging === 'y') val = nearestOnBar(mx, my).value;
     else                       val = nearestOnRod(mx, my).value;
     onChange(dragging, val);
   };
@@ -530,8 +546,8 @@ function setup(node) {
     const modeText = el("span", "font-weight:700;color:#b47cff;");
     const noteText = el("span", "color:#d9b45b;");
     modeLine.append(modeText, noteText);
-    const preview = el("div", "flex:0 0 74px;height:74px;box-sizing:border-box;overflow:auto;color:#e91e8c;font-size:11px;padding:7px 9px;background:rgba(233,30,140,0.07);border:1px solid rgba(233,30,140,0.25);border-radius:6px;word-break:break-word;white-space:pre-wrap;font-family:monospace;cursor:copy;");
-    preview.title = "클릭하면 복사";
+    const preview = el("div", "flex:0 0 84px;height:84px;box-sizing:border-box;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(233,30,140,0.55) transparent;color:#e91e8c;font-size:11px;padding:7px 9px;background:rgba(233,30,140,0.07);border:1px solid rgba(233,30,140,0.25);border-radius:6px;word-break:break-word;white-space:pre-wrap;font-family:monospace;cursor:copy;");
+    preview.title = "Click to copy";
     preview.addEventListener("wheel", (e) => e.stopPropagation());
     preview.onclick = async () => {
         try { await navigator.clipboard.writeText(panel.prompt); }
@@ -539,20 +555,25 @@ function setup(node) {
             const area = el("textarea"); area.value = panel.prompt; document.body.append(area); area.select();
             document.execCommand("copy"); area.remove();
         }
-        noteText.textContent = "프롬프트 복사됨";
+        noteText.textContent = "Prompt copied";
         setTimeout(() => { noteText.textContent = panel.note; }, 1200);
     };
     const canvasBox = el("div", "position:relative;flex:1 1 280px;min-height:280px;margin-top:5px;background:#000;border-radius:8px;");
 
     // what the 3D shows: continuous while dragging, like the original; the state keeps the nearest step
-    const view = { angleHorizontal: 0, angleVertical: 0, angleZoom: 5, heading: 0, image: null };
+    const view = { angleHorizontal: 0, angleVertical: 0, cameraHeight: 0, angleZoom: 5, heading: 0, image: null };
     const scene = createScene(view, (axis, value) => {
         if (axis === "h") { view.angleHorizontal = Math.round(value); change({ azimuth: nearestAzimuth(value) }); }
-        else if (axis === "v") { view.angleVertical = parseFloat(value.toFixed(1)); change({ height: nearestKey(HEIGHT_V, value) }); }
+        else if (axis === "v") { view.angleVertical = parseFloat(value.toFixed(1)); change({ angle: nearestAngle(value) }); }
+        else if (axis === "y") { view.cameraHeight = parseFloat(value.toFixed(1)); change({ height: nearestKey(HEIGHT_V, value) }); }
         else { view.angleZoom = parseFloat(value.toFixed(1)); change({ distance: nearestKey(DIST_Z, value) }); }
         paint();
     });
     const canvas = scene.el;
+    // the angles the current height allows; the arc handle stops at the nearest one
+    function nearestAngle(value, height = panel.state.height) {
+        return nearestKey(Object.fromEntries(ANGLES[height].map((a) => [a, ANGLE_V[a]])), value);
+    }
     canvasBox.append(canvas);
 
     const ctrlBlock = el("div", "display:flex;flex-direction:column;gap:5px;padding:7px 0 2px;");
@@ -574,26 +595,26 @@ function setup(node) {
         return line;
     }
     const valueLabel = (color) => el("span", `color:${color};font-size:12px;font-weight:700;font-family:monospace;min-width:40px;text-align:right;`);
-    const hVal = valueLabel(COL_H), vVal = valueLabel(COL_V), zVal = valueLabel(COL_Z);
+    const hVal = valueLabel(COL_H), vVal = valueLabel(COL_V), zVal = valueLabel(COL_Z), yVal = valueLabel(COL_Y);
     const azimuths = Object.keys(VIEW_NAMES).map(Number).sort((x, y) => x - y).map((v) => [v, VIEW_NAMES[v]]);
     ctrlRow("H", COL_H, 14, "azimuth", azimuths).append(hVal);
-    ctrlRow("V", COL_V, 14, "height", HEIGHTS).append(vVal);
+    ctrlRow("V", COL_V, 14, "angle", ANGLE_BUTTONS, (v, st) => !ANGLES[st.height].includes(v)).append(vVal);
+    ctrlRow("Y", COL_Y, 14, "height", HEIGHTS).append(yVal);
     const zRow = ctrlRow("Z", COL_Z, 14, "distance", DISTANCES);
     const reset = el("button", "cursor:pointer;font-family:inherit;font-size:14px;padding:4px 8px;border-radius:50%;background:transparent;color:#e91e8c;border:1.5px solid #e91e8c;flex-shrink:0;line-height:1;", "↺");
     reset.type = "button";
-    reset.title = "초기화";
+    reset.title = "Reset";
     reset.onclick = () => change({ ...DEFAULT_STATE });
     zRow.append(zVal, reset);
-    ctrlRow("앵글", "#999", 44, "angle", ANGLE_BUTTONS, (v, st) => !ANGLES[st.height].includes(v));
-    ctrlRow("좌우", "#999", 44, "lateral", LATERALS);
-    const shoulderNote = el("div", "color:#d9b45b;padding-left:50px;", "어깨 너머: 앞쪽에 인물이 하나 더 생길 수 있습니다.");
+    ctrlRow("Side", "#999", 44, "lateral", LATERALS);
+    const shoulderNote = el("div", "color:#d9b45b;padding-left:50px;", "Over the shoulder: a second person may appear in front.");
     ctrlBlock.append(shoulderNote);
-    ctrlRow("배치", "#999", 44, "frame_pos", FRAMES);
-    ctrlRow("렌즈", "#999", 44, "lens", LENSES);
-    ctrlRow("초점", "#999", 44, "focus", FOCUSES, (v, st) => v === "eyes" && st.distance === "wide");
+    ctrlRow("Frame", "#999", 44, "frame_pos", FRAMES);
+    ctrlRow("Lens", "#999", 44, "lens", LENSES);
+    ctrlRow("Focus", "#999", 44, "focus", FOCUSES, (v, st) => v === "eyes" && st.distance === "wide");
     // turns the subject itself (text mode only)
-    ctrlRow("피사체", "#999", 44, "subject_heading",
-        [[0, "정면"], [45, "45°"], [90, "90°"], [135, "135°"], [180, "뒤돌아섬"], [225, "225°"], [270, "270°"], [315, "315°"]]);
+    ctrlRow("Subject", "#999", 44, "subject_heading",
+        [[0, "facing front"], [45, "45°"], [90, "90°"], [135, "135°"], [180, "turned away"], [225, "225°"], [270, "270°"], [315, "315°"]]);
     root.append(modeLine, preview, canvasBox, ctrlBlock);
 
     // panel clicks must not move the node or the canvas
@@ -603,7 +624,8 @@ function setup(node) {
         const st = panel.state, ref = reference();
         // a button (or a loaded workflow) moves the handle to its step
         if (nearestAzimuth(view.angleHorizontal) !== st.azimuth) view.angleHorizontal = st.azimuth;
-        if (nearestKey(HEIGHT_V, view.angleVertical) !== st.height) view.angleVertical = HEIGHT_V[st.height];
+        if (nearestKey(ANGLE_V, view.angleVertical) !== st.angle) view.angleVertical = ANGLE_V[st.angle];
+        if (nearestKey(HEIGHT_V, view.cameraHeight) !== st.height) view.cameraHeight = HEIGHT_V[st.height];
         if (nearestKey(DIST_Z, view.angleZoom) !== st.distance) view.angleZoom = DIST_Z[st.distance];
         view.heading = ref ? 0 : st.subject_heading;
         view.image = panel.image;
@@ -612,7 +634,7 @@ function setup(node) {
 
     function paint() {
         const st = panel.state, ref = reference();
-        modeText.textContent = ref ? "모드: reference (이미지 연결됨)" : "모드: text";
+        modeText.textContent = ref ? "Mode: reference image" : "Mode: text";
         noteText.textContent = panel.note;
         for (const { key, select, disabledWhen } of selects) {
             for (const option of select.options) option.disabled = !!disabledWhen?.(option.value, st);
@@ -623,6 +645,7 @@ function setup(node) {
         draw();
         hVal.textContent = `${Math.round(view.angleHorizontal)}°`;
         vVal.textContent = `${view.angleVertical}°`;
+        yVal.textContent = String(Math.round(view.cameraHeight));
         zVal.textContent = String(view.angleZoom);
     }
 
@@ -639,17 +662,24 @@ function setup(node) {
                 const data = await response.json();
                 if (mine !== request) return;
                 panel.prompt = data.ok ? data.camera_prompt : "";
-                preview.textContent = data.ok ? data.camera_prompt : `미리보기 오류: ${data.detail}`;
+                preview.textContent = data.ok ? data.camera_prompt : `Preview error: ${data.detail}`;
             } catch (_) {
-                if (mine === request) preview.textContent = "미리보기를 불러오지 못했습니다 (ComfyUI 재시작이 필요할 수 있습니다).";
+                if (mine === request) preview.textContent = "Could not load the preview (ComfyUI may need a restart).";
             }
         }, 150);
     }
 
+    // The height never rewrites the angle the user chose: where that angle is impossible the nearest
+    // possible one stands in, and the chosen one comes back when the height allows it again.
+    let anglePick = null, angleShown = null;
     function change(patch) {
-        const next = { ...panel.state, ...patch };
-        if (patch.height && patch.height !== panel.state.height && !ANGLES[next.height].includes(next.angle)) next.angle = ANGLES[next.height][0];
+        const cur = panel.state;
+        if (cur.angle !== angleShown) anglePick = cur.angle;   // first change, or the state came from elsewhere
+        if (patch.angle) anglePick = patch.angle;
+        const next = { ...cur, ...patch };
+        next.angle = ANGLES[next.height].includes(anglePick) ? anglePick : nearestAngle(ANGLE_V[anglePick], next.height);
         panel.state = normalizeState(next);
+        angleShown = panel.state.angle;
         stateWidget.value = JSON.stringify(panel.state);
         app.graph?.change?.();
         node.setDirtyCanvas?.(true, true);
@@ -660,7 +690,7 @@ function setup(node) {
     function loadImage(url) {
         const img = new Image();
         img.onload = () => { if (panel.imageKey === url) { panel.image = img; panel.note = ""; paint(); } };
-        img.onerror = () => { if (panel.imageKey === url) { panel.image = null; panel.note = "이미지를 읽지 못했습니다"; paint(); } };
+        img.onerror = () => { if (panel.imageKey === url) { panel.image = null; panel.note = "Could not read the image"; paint(); } };
         img.src = url;
     }
 
@@ -676,7 +706,7 @@ function setup(node) {
             sourceKey = key;
         }
         const url = ref ? (file || panel.executed || origin?.imgs?.[0]?.src || "") : "";
-        const note = ref && !url ? "실행하면 표시됩니다" : (url === panel.imageKey ? panel.note : "");
+        const note = ref && !url ? "Shown after a run" : (url === panel.imageKey ? panel.note : "");
         const changed = url !== panel.imageKey || note !== panel.note || ref !== wasReference;
         if (url !== panel.imageKey) {
             panel.imageKey = url;

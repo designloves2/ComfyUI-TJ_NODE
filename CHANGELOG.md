@@ -6,6 +6,13 @@
 ## [Unreleased]
 
 ---
+## [2.35.0] - 2026-12-05
+
+### [Changed]
+- Camera Control (TJ): all text on the node is English. / 노드 안 글자를 모두 영어로.
+- Camera Control (TJ): same panel as ONE STUDIO: the teal arc and V set the angle, a new orange bar and Y set the camera height. Changing the height keeps the chosen angle (it returns when the height allows it). The prompt box scrolls. / 하늘색 호는 앵글, 주황 세로 바는 높이. 높이를 바꿔도 고른 앵글 유지.
+
+---
 ## [2.34.0] - 2026-12-05
 
 ### [Fixed]

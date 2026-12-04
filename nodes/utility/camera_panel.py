@@ -223,7 +223,7 @@ class TJ_CameraPanel:
                 "camera_state": ("STRING", {"default": json.dumps(DEFAULT_STATE), "tooltip": "Filled by the 3D panel."}),
                 "get_name": (["(none)"], {"default": "(none)"}),
                 "auto_set": ("BOOLEAN", {"default": False,
-                                         "tooltip": "켜면 출력들을 setnode_name 기반 이름으로 자동 Set 등록."}),
+                                         "tooltip": "Registers the outputs as Set names based on setnode_name."}),
                 "setnode_name": ("STRING", {"default": "Camera"}),
             },
             "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID"},
@@ -248,7 +248,7 @@ class TJ_CameraPanel:
         ui = {}
         if image is None:
             if _image_output_needed(prompt, unique_id):
-                out = ExecutionBlocker("Camera Control (TJ): 이미지를 먼저 연결하세요 (connect an image first).")
+                out = ExecutionBlocker("Camera Control (TJ): connect an image first.")
         else:
             try:
                 ui["tj_camera_preview"] = [_save_preview(image)]
