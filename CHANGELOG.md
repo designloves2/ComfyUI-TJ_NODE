@@ -6,6 +6,15 @@
 ## [Unreleased]
 
 ---
+## [2.36.0] - 2026-12-05
+
+### [Added]
+- Camera Control (TJ): `show_values` switch (off by default) adds `(turned N° clockwise / counter-clockwise)`, `(elevation N°)` and `(distance N/10)` to the camera sentence. / 켜면 카메라 문장에 각도와 거리 수치를 괄호로 추가(기본 꺼짐).
+
+### [Changed]
+- Camera Control (TJ): the H readout and the Subject list count 0-180° clockwise (CW) or counter-clockwise (CCW), seen from above. Saved values are unchanged. / 방향 각도를 시계(CW)·반시계(CCW) 0~180°로 표시.
+
+---
 ## [2.35.0] - 2026-12-05
 
 ### [Changed]

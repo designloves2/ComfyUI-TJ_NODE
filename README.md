@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.35.0
+# ✨ TJ_NODE v2.36.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -1406,6 +1406,7 @@ Wan 2.1 SCAIL-2의 **generate + extend 그래프를 한 노드로** 접은 샘�
 * 입력: `image`(선택, 그대로 통과 · 내용 분석 없음), `base_prompt`. 이미지가 연결되면 `reference` 모드, 없으면 `text` 모드(자동).
 * 출력: `image`, `full_prompt`(base_prompt + 카메라 문구), `camera_prompt`(카메라 문구만).
 * 패널 디자인과 3D 장면은 ONE STUDIO의 ANGLE 패널과 같습니다. 3D에서 **분홍 링 = 방향(45°), 청록 호 = 앵글, 왼쪽 주황 바 = 카메라 높이, 노란 막대 = 거리**를 잡고 끌면 아래 H/V/Y/Z 값이 바뀌고, 값을 고르면 3D가 따라갑니다. 휠 = 거리.
+* `show_values`(기본 꺼짐)를 켜면 문장에 수치를 괄호로 넣습니다: `(turned 45° counter-clockwise)`(피사체가 돌아선 각도, 위에서 본 방향, 0~180°), `(elevation 45°)`(+ = 내려다봄), `(distance 5/10)`(1 = 가장 가까움). / The `show_values` switch adds these numbers to the sentence.
 * 높이를 바꿔도 고른 앵글은 유지됩니다(불가능한 높이에서는 가까운 앵글이 대신합니다).
 * 좌우·배치·렌즈·초점·피사체 방향은 드롭다운(피사체 방향은 `text` 모드에서만). ↺ = 초기화, 프롬프트 상자 클릭 = 복사.
 * 문구 수정: `nodes/utility/data/camera_phrases.json` (재시작 필요 없음).

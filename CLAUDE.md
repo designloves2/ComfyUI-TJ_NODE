@@ -6,7 +6,7 @@
 
 ## 1. 이 저장소는?
 
-ComfyUI 커스텀 노드 팩 (현재 v2.35.0, MIT). 무선(Wireless Set/Get) 워크플로우, 이미지 저장/미리보기,
+ComfyUI 커스텀 노드 팩 (현재 v2.36.0, MIT). 무선(Wireless Set/Get) 워크플로우, 이미지 저장/미리보기,
 LLM 프롬프트 노드, LoRA 분석, Reference Asset Library, MiniMax H3 연동 등 약 100개 노드.
 GitHub: `designloves2/ComfyUI-TJ_NODE`. Comfy Registry와 ComfyUI-Manager 둘 다에 등록됨.
 
@@ -94,7 +94,7 @@ GitHub: `designloves2/ComfyUI-TJ_NODE`. Comfy Registry와 ComfyUI-Manager 둘 �
 
 ## 8. 현재 진행 상황 (2026-12-05 기준)
 
-- 릴리즈된 최신: v2.35.0 (2026-12-05: Camera Control 앵글/높이 분리, 노드 글자 영어) / 직전 v2.34.0 (2026-12-05: Camera Control 좌우 반전 수정, 드롭다운 이름 맞춤) / 직전 v2.33.0 (2026-12-05: Camera Control 방향 문구에 left/right 명시) / 직전 v2.32.0 (2026-12-05: 새 노드 Camera Control (TJ), LLM (TJ) `camera_info` 입력) / 직전 v2.31.0 (2026-12-03: GGUF `n_ctx` 자동 증가, 에셋 카테고리 관리 API, 플로팅 메뉴 3개 추가, README 정리. STUDIO_ONE 세션 확인: 카테고리 API 정상, `n_ctx` 자동 증가는 스튜디오 경로(`TJ_PromptEnhancer`/`TJ_ImageToPrompt`)에 미적용 — 뮤직(8192 고정)만 오류 가능. 이후 스튜디오 쪽 작업은 사용자가 그 세션에 직접 지시) / 직전 v2.30.0 (2026-12-01: LLM (TJ) model_format `H3 Image T2I`/`H3 Image R2I` = STUDIO_ONE `h3_image_formats.json`의 공식 MiniMax H3 Image 프롬프트 전체(사용자가 붙여준 판은 잘려 있어 `<Subject N>` 규칙이 빠졌던 게 원인). `complete_system` 항목은 언어/출력 지시를 덧붙이지 않고 원문 전송, `json_field`=expanded_caption만 반환(STUDIO_ONE `_extract_expanded_caption`과 같은 동작). 시스템 프롬프트에 'Reference Media'가 있으면 이미지 앞에 `<Picture N>` 라벨+비율, 마지막에 User Editing Instruction(JSON)+adaptive. 검증: Open Router nemotron-3.5-super-vl, 이미지 3/4장 모두 `<Picture N> is <Subject N>` 형식 확인. 기준은 항상 스튜디오 원 결과. 주의: ComfyUI 입력 폴더는 `C:\AI\input`(--input-directory)) / 직전 v2.29.0 (2026-11-25: Wan SCAIL 샘플러 표시/32배수/경고, 새 노드 Create SCAIL-2 Colored Mask (TJ)·Mask Color Fill (TJ), LLM API 키 `customLLM/.env` 저장, soundfile 가드, 모델 없음 오류 문구, `Node_Update.bat`) / 직전 v2.28.0 (Interrupt, 이미지 입력 n_ubatch 제한, chat_handler 기본값 Qwen2.5-VL, Gemma 채널 토큰 제거) / 직전 v2.27.0 — LLM (TJ)의 `model_format` / `aesthetic` / `vision_task` 입력, 실시간 진행 이벤트 `tj_llm_progress` + 콘솔 `[TJ_LLM]` 줄,
+- 릴리즈된 최신: v2.36.0 (2026-12-05: Camera Control `show_values`, 방향 CW/CCW 0~180) / 직전 v2.35.0 (2026-12-05: Camera Control 앵글/높이 분리, 노드 글자 영어) / 직전 v2.34.0 (2026-12-05: Camera Control 좌우 반전 수정, 드롭다운 이름 맞춤) / 직전 v2.33.0 (2026-12-05: Camera Control 방향 문구에 left/right 명시) / 직전 v2.32.0 (2026-12-05: 새 노드 Camera Control (TJ), LLM (TJ) `camera_info` 입력) / 직전 v2.31.0 (2026-12-03: GGUF `n_ctx` 자동 증가, 에셋 카테고리 관리 API, 플로팅 메뉴 3개 추가, README 정리. STUDIO_ONE 세션 확인: 카테고리 API 정상, `n_ctx` 자동 증가는 스튜디오 경로(`TJ_PromptEnhancer`/`TJ_ImageToPrompt`)에 미적용 — 뮤직(8192 고정)만 오류 가능. 이후 스튜디오 쪽 작업은 사용자가 그 세션에 직접 지시) / 직전 v2.30.0 (2026-12-01: LLM (TJ) model_format `H3 Image T2I`/`H3 Image R2I` = STUDIO_ONE `h3_image_formats.json`의 공식 MiniMax H3 Image 프롬프트 전체(사용자가 붙여준 판은 잘려 있어 `<Subject N>` 규칙이 빠졌던 게 원인). `complete_system` 항목은 언어/출력 지시를 덧붙이지 않고 원문 전송, `json_field`=expanded_caption만 반환(STUDIO_ONE `_extract_expanded_caption`과 같은 동작). 시스템 프롬프트에 'Reference Media'가 있으면 이미지 앞에 `<Picture N>` 라벨+비율, 마지막에 User Editing Instruction(JSON)+adaptive. 검증: Open Router nemotron-3.5-super-vl, 이미지 3/4장 모두 `<Picture N> is <Subject N>` 형식 확인. 기준은 항상 스튜디오 원 결과. 주의: ComfyUI 입력 폴더는 `C:\AI\input`(--input-directory)) / 직전 v2.29.0 (2026-11-25: Wan SCAIL 샘플러 표시/32배수/경고, 새 노드 Create SCAIL-2 Colored Mask (TJ)·Mask Color Fill (TJ), LLM API 키 `customLLM/.env` 저장, soundfile 가드, 모델 없음 오류 문구, `Node_Update.bat`) / 직전 v2.28.0 (Interrupt, 이미지 입력 n_ubatch 제한, chat_handler 기본값 Qwen2.5-VL, Gemma 채널 토큰 제거) / 직전 v2.27.0 — LLM (TJ)의 `model_format` / `aesthetic` / `vision_task` 입력, 실시간 진행 이벤트 `tj_llm_progress` + 콘솔 `[TJ_LLM]` 줄,
   `</think>` 닫는 태그만 있는 응답 처리. 상세는 `CHANGELOG.md`. 명세: `C:/AI/AI-One-Studio-Canvers/docs/NODE_SPEC_LLM_LIVE_LOG.md`.
 - 확인됨: GGUF 텍스트 / 이미지 입력 실행, 이벤트, 콘솔 줄, 예전 워크플로우 값 보존.
 - 한계: Open Router / Custom / TextGenerate는 시작·끝 이벤트만(스트리밍 없음). 입력 토큰은 근사값이며 Qwen-VL 이미지 입력은 실제보다 작게 나옴.
@@ -115,6 +115,8 @@ GitHub: `designloves2/ComfyUI-TJ_NODE`. Comfy Registry와 ComfyUI-Manager 둘 �
 - v2.34.0에 포함됨(2026-12-05): 사용자 확인 — v2.33.0 방향 문구의 left/right가 생성 결과에서 반대라 `view` 45~315의 left/right를 서로 바꿈(0°→315 방향이 이제 `left front ... screen-left`). 패널 드롭다운 `VIEW_NAMES`도 문구에 맞춤. 사용자가 "지금 맞는 것 같아"라고 확인.
 - v2.35.0에 포함됨(2026-12-05): STUDIO_ONE `web/shared/camera_scene.js`(9c96db9) 장면을 그대로 반영 — 청록 호=앵글, 주황 세로 바=높이, 드롭다운 H/V/Y/Z, 높이 변경 시 고른 앵글 유지(`anglePick`), 문장 칸 84px 스크롤.
 - v2.35.0에 포함됨(2026-12-05): 사용자 지시 "노드에 한국어 사용하지 말고 영어로만" — Camera Control 패널·툴팁·오류 문구를 영어로 바꿈(파이썬 문구는 재시작 후 적용).
+- v2.36.0에 포함됨(2026-12-05): Camera Control `show_values`(기본 꺼짐) — view/angle/distance 문구 뒤에 `(azimuth N°)`, `(elevation N°)`(low -30, eye 0, high 45, overhead 90), `(distance N/10)`(패널 Z값). 높이는 수치 없음. 재시작 후 검증 완료(라우트, 토글, 저장/복원, 이전 워크플로우는 off, 실행 on/off). STUDIO_ONE 세션에 `values` 옵션 전달(사용자 지시).
+- v2.36.0에 포함됨(2026-12-05): 사용자 지시로 방향 각도를 `(turned N° clockwise|counter-clockwise)`(위에서 본 피사체 회전, 0~180; 화면 오른쪽을 보면 CCW)로 변경. H 값 표시·Subject 목록은 CW/CCW. 저장 값(0~315)은 그대로. 앞 줄의 `(azimuth N°)`는 폐기. 재시작 후 검증 완료(8방향 문장·H 값·Subject), STUDIO_ONE 세션에 정정 전달.
 - 미검증: Scene Maker + 입력 이미지 + `suggest_references`, PromptDBSave 빨간 오류 상태, MTP 복구 재시도 경로.
 - 다음 할 일: 필요하면 Open Router / Custom SSE 스트리밍, 위 미검증 확인.
 - `SPEC_H3_LATENT_CONTINUATION_SEAM.md` 수정 제안의 적용 여부는 확인 필요.

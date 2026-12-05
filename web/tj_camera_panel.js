@@ -521,6 +521,13 @@ function installWireless(node) {
     }
 }
 
+// the subject's turn in front of the fixed camera, seen from above (same rule as turn_label in Python)
+function turnText(azimuth) {
+    const a = ((azimuth % 360) + 360) % 360;
+    if (a === 0 || a === 180) return `${a}°`;
+    return a < 180 ? `${a}° CCW` : `${360 - a}° CW`;
+}
+
 // ── panel ───────────────────────────────────────────────────────────────────
 function el(tag, css, text) {
     const e = document.createElement(tag);
@@ -614,7 +621,7 @@ function setup(node) {
     ctrlRow("Focus", "#999", 44, "focus", FOCUSES, (v, st) => v === "eyes" && st.distance === "wide");
     // turns the subject itself (text mode only)
     ctrlRow("Subject", "#999", 44, "subject_heading",
-        [[0, "facing front"], [45, "45°"], [90, "90°"], [135, "135°"], [180, "turned away"], [225, "225°"], [270, "270°"], [315, "315°"]]);
+        [[0, "facing front"], [45, "45° CW"], [90, "90° CW"], [135, "135° CW"], [180, "turned away"], [225, "135° CCW"], [270, "90° CCW"], [315, "45° CCW"]]);
     root.append(modeLine, preview, canvasBox, ctrlBlock);
 
     // panel clicks must not move the node or the canvas
@@ -643,10 +650,16 @@ function setup(node) {
         }
         shoulderNote.style.display = st.lateral === "shoulder" ? "" : "none";
         draw();
-        hVal.textContent = `${Math.round(view.angleHorizontal)}°`;
+        hVal.textContent = turnText(Math.round(view.angleHorizontal));
         vVal.textContent = `${view.angleVertical}°`;
         yVal.textContent = String(Math.round(view.cameraHeight));
         zVal.textContent = String(view.angleZoom);
+    }
+
+    const valuesWidget = node.widgets?.find((w) => w.name === "show_values");
+    if (valuesWidget) {
+        const orig = valuesWidget.callback;
+        valuesWidget.callback = function () { orig?.apply(this, arguments); refreshPrompt(); };
     }
 
     let timer = 0, request = 0;
@@ -657,7 +670,7 @@ function setup(node) {
             try {
                 const response = await api.fetchApi("/tj/camera/preview", {
                     method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ state: panel.state, reference: reference() }),
+                    body: JSON.stringify({ state: panel.state, reference: reference(), values: valuesWidget?.value === true }),
                 });
                 const data = await response.json();
                 if (mine !== request) return;
@@ -763,6 +776,8 @@ function setup(node) {
 
     panel.reload = () => {
         panel.state = normalizeState(stateWidget.value);
+        // older saved workflows have no value for this switch
+        if (valuesWidget && typeof valuesWidget.value !== "boolean") valuesWidget.value = false;
         paint();
         refreshPrompt();
         watch();

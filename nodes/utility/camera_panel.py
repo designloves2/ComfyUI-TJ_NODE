@@ -90,6 +90,22 @@ ANGLES = {"ground": ("low", "eye"), "waist": ("eye", "low", "high"), "seated": (
           "standing": ("eye", "low", "high"), "above": ("high", "eye"), "overhead": ("high",)}
 
 
+# numbers written after the phrases when show_values is on: turn_label(), elevation in degrees (+ = camera looking
+# down) and distance on the panel's Z scale (1 = closest, 10 = farthest)
+ELEVATIONS = {"low": -30, "eye": 0, "high": 45, "overhead": 90}
+DISTANCE_Z = {"ecu": 1, "cu": 2.3, "mcu": 3.6, "waist": 5, "knee": 6.5, "full": 8, "wide": 10}
+
+
+def turn_label(azimuth):
+    """How far the subject is turned in front of the fixed camera, seen from above: 0-180 either way.
+    azimuth 45-135 (facing screen-right) is counter-clockwise, 225-315 (screen-left) is clockwise."""
+    if azimuth in (0, 180):
+        return f"turned {azimuth}°"
+    if azimuth < 180:
+        return f"turned {azimuth}° counter-clockwise"
+    return f"turned {360 - azimuth}° clockwise"
+
+
 def load_phrases():
     """The JSON file merged over the defaults, so a missing or broken entry keeps working."""
     phrases = {k: (dict(v) if isinstance(v, dict) else v) for k, v in DEFAULT_PHRASES.items()}
@@ -134,27 +150,35 @@ def normalize_state(raw):
     return state
 
 
-def camera_sentences(state, reference, phrases=None):
+def camera_sentences(state, reference, phrases=None, values=False):
     p = phrases or load_phrases()
     s = normalize_state(state)
     heading = 0 if reference else s["subject_heading"]
     lateral, lens = p["lateral"][s["lateral"]], p["lens"][s["lens"]]
+    azimuth = (s["azimuth"] - heading) % 360
+    angle_key = "overhead" if s["height"] == "overhead" else s["angle"]
+    view, angle = p["view"][str(azimuth)], p["angle"][angle_key]
+    distance = p["distance"][s["distance"]]
+    if values:
+        view = f"{view} ({turn_label(azimuth)})"
+        angle = f"{angle} (elevation {ELEVATIONS[angle_key]}°)"
+        distance = f"{distance} (distance {DISTANCE_Z[s['distance']]}/10)"
     first = p["template"].format(
-        distance=p["distance"][s["distance"]],
-        view=p["view"][str((s["azimuth"] - heading) % 360)],
+        distance=distance,
+        view=view,
         height=p["height"][s["height"]],
-        angle=p["angle"]["overhead" if s["height"] == "overhead" else s["angle"]],
+        angle=angle,
         lateral=f", {lateral}" if lateral else "",
         lens=f", using {lens}" if lens else "",
     )
     return " ".join(x for x in (first, p["frame_pos"][s["frame_pos"]], p["focus"][s["focus"]]) if x)
 
 
-def build_prompts(state, reference, base_prompt=""):
+def build_prompts(state, reference, base_prompt="", values=False):
     """Returns (full_prompt, camera_prompt). In reference mode camera_prompt starts with the subject
     sentence, and full_prompt therefore contains it exactly once."""
     phrases = load_phrases()
-    camera = camera_sentences(state, reference, phrases)
+    camera = camera_sentences(state, reference, phrases, values)
     if reference:
         camera = f"{phrases['subject']}\n\n{camera}"
     base = str(base_prompt or "").strip()
@@ -225,6 +249,8 @@ class TJ_CameraPanel:
                 "auto_set": ("BOOLEAN", {"default": False,
                                          "tooltip": "Registers the outputs as Set names based on setnode_name."}),
                 "setnode_name": ("STRING", {"default": "Camera"}),
+                "show_values": ("BOOLEAN", {"default": False,
+                                             "tooltip": "Adds the numbers in parentheses: how far the subject is turned (clockwise / counter-clockwise), elevation in degrees, distance 1-10."}),
             },
             "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID"},
         }
@@ -242,8 +268,8 @@ class TJ_CameraPanel:
         return f"image_needed={_image_output_needed(_running_prompt(unique_id), unique_id)}"
 
     def run(self, image=None, base_prompt="", camera_state="", get_name="(none)", auto_set=False,
-            setnode_name="Camera", prompt=None, unique_id=None):
-        full, camera = build_prompts(camera_state, image is not None, base_prompt)
+            setnode_name="Camera", show_values=False, prompt=None, unique_id=None):
+        full, camera = build_prompts(camera_state, image is not None, base_prompt, show_values is True)
         out = image
         ui = {}
         if image is None:
@@ -270,7 +296,8 @@ def _register_route():
         try:
             body = await request.json()
             state = normalize_state(body.get("state"))
-            full, camera = build_prompts(state, bool(body.get("reference")), body.get("base_prompt", ""))
+            full, camera = build_prompts(state, bool(body.get("reference")), body.get("base_prompt", ""),
+                                         body.get("values") is True)
         except Exception as error:
             return web.json_response({"ok": False, "detail": str(error)}, status=400)
         return web.json_response({"ok": True, "full_prompt": full, "camera_prompt": camera, "state": state})
