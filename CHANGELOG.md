@@ -6,6 +6,13 @@
 ## [Unreleased]
 
 ---
+## [2.37.0] - 2026-12-14
+
+### [Fixed]
+- Krea2 / LTX-2.5 GGUF loaders no longer flood the log with `[transformers] Accessing ...` warnings while looking for ComfyUI-GGUF. / GGUF 로더가 transformers 경고를 수백 줄 출력하던 문제 수정.
+- LLM (TJ): an Open Router error now shows the provider name and its own reason, not only `Provider returned error`. / Open Router 오류에 업체 이름과 실제 사유를 표시.
+
+---
 ## [2.36.0] - 2026-12-05
 
 ### [Added]

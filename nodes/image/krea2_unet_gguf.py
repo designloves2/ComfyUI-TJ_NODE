@@ -41,12 +41,11 @@ def _enable_krea2_arch():
     """
     patched = False
     for mod in list(sys.modules.values()):
-        try:
-            arch_list = getattr(mod, "IMG_ARCH_LIST", None)
-        except Exception:
-            continue
+        # look in __dict__ only: getattr wakes transformers' lazy modules and floods the log
+        ns = getattr(mod, "__dict__", {})
+        arch_list = ns.get("IMG_ARCH_LIST")
         # city96 loader.py 만 IMG_ARCH_LIST + gguf_sd_loader 를 동시에 가진다
-        if isinstance(arch_list, set) and hasattr(mod, "gguf_sd_loader"):
+        if isinstance(arch_list, set) and "gguf_sd_loader" in ns:
             if "krea2" not in arch_list:
                 arch_list.add("krea2")
                 patched = True

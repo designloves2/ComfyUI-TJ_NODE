@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.36.0
+# ✨ TJ_NODE v2.37.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 

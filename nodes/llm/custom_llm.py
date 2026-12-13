@@ -139,6 +139,14 @@ def _request(base, path, payload=None, timeout=60):
         try:
             err = json.loads(exc.read().decode("utf-8")).get("error", "")
             detail = err.get("message", "") if isinstance(err, dict) else str(err)
+            # Open Router puts the real reason of "Provider returned error" in error.metadata
+            meta = err.get("metadata") if isinstance(err, dict) else None
+            if isinstance(meta, dict):
+                extra = [f"provider: {meta['provider_name']}"] if meta.get("provider_name") else []
+                if meta.get("raw"):
+                    extra.append(f"reason: {str(meta['raw'])[:500]}")
+                if extra:
+                    detail = f"{detail} ({'; '.join(extra)})"
         except (ValueError, AttributeError):
             pass
         hint = " - no key stored for this URL; type it in the key box and press Connect & test once (it is then saved in customLLM/.env)" if exc.code == 401 and not key else ""

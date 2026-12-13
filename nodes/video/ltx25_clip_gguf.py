@@ -41,15 +41,14 @@ def _apply_ltx25_gguf_patch():
     """
     loader_mod = None
     for mod in list(sys.modules.values()):
-        try:
-            arch_list = getattr(mod, "TXT_ARCH_LIST", None)
-        except Exception:
-            continue
+        # look in __dict__ only: getattr wakes transformers' lazy modules and floods the log
+        ns = getattr(mod, "__dict__", {})
+        arch_list = ns.get("TXT_ARCH_LIST")
         # city96 loader.py 만 TXT_ARCH_LIST + gguf_sd_loader + dequantize_tensor 를
         # 동시에 가진다
         if (isinstance(arch_list, set)
-                and hasattr(mod, "gguf_sd_loader")
-                and hasattr(mod, "dequantize_tensor")):
+                and "gguf_sd_loader" in ns
+                and "dequantize_tensor" in ns):
             arch_list.add("gemma4")
             loader_mod = mod
 
@@ -82,11 +81,8 @@ def _apply_ltx25_gguf_patch():
     # (`from .loader import gguf_sd_loader`, UnetLoaderGGUF 가 호출) 양쪽에 바인딩돼
     # 있으므로 두 곳 다 교체한다.
     for mod in list(sys.modules.values()):
-        try:
-            if getattr(mod, "gguf_sd_loader", None) is _orig:
-                mod.gguf_sd_loader = _wrapped
-        except Exception:
-            continue
+        if getattr(mod, "__dict__", {}).get("gguf_sd_loader") is _orig:
+            mod.gguf_sd_loader = _wrapped
     loader_mod._tj_ltx25_bf16_patch = True
     return True
 

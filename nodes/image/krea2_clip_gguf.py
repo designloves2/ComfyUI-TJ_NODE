@@ -56,11 +56,10 @@ def _enable_arch(arch):
         return False
     patched = False
     for mod in list(sys.modules.values()):
-        try:
-            arch_list = getattr(mod, "TXT_ARCH_LIST", None)
-        except Exception:
-            continue
-        if isinstance(arch_list, set) and hasattr(mod, "gguf_sd_loader"):
+        # look in __dict__ only: getattr wakes transformers' lazy modules and floods the log
+        ns = getattr(mod, "__dict__", {})
+        arch_list = ns.get("TXT_ARCH_LIST")
+        if isinstance(arch_list, set) and "gguf_sd_loader" in ns:
             if arch not in arch_list:
                 arch_list.add(arch)
                 patched = True
