@@ -29,8 +29,11 @@ class TJ_MultiImageLoader:
                 "custom_height": ("INT", {"default": 1536, "min": 64, "max": 8192, "step": 8}),
                 "megapixel": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 16.0, "step": 0.1}),
                 "interpolation": (["lanczos", "nearest", "bilinear", "bicubic"], {"default": "lanczos"}),
-                "scale_method": (["Center Crop", "Force Fit"], {"default": "Center Crop"}),
+                "scale_method": (["Center Crop", "Force Fit", "Pad"], {"default": "Center Crop"}),
                 "batch_select": ("STRING", {"default": "", "multiline": False, "placeholder": "ex: 1,2,4 / empty = all"}),
+            },
+            "optional": {
+                "pad_color": ("COLOR", {"default": "#000000", "tooltip": "scale_method Pad: colour of the padded area."}),
             },
         }
 
@@ -125,7 +128,30 @@ class TJ_MultiImageLoader:
         return img.resize((tw, th), resample)
 
     @staticmethod
-    def _resize_to_target(img, tw, th, scale_method, resample):
+    def _pad_rgb(color):
+        """'#rrggbb' -> (r, g, b); anything else (older saved workflows) is black."""
+        text = str(color or "").strip().lstrip("#")
+        try:
+            if len(text) != 6:
+                raise ValueError
+            return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+        except ValueError:
+            return (0, 0, 0)
+
+    @staticmethod
+    def _pad(img, tw, th, resample, color):
+        """The whole image fitted inside tw x th and centred; nothing is cut off."""
+        w, h = img.size
+        scale = min(tw / w, th / h)
+        nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
+        canvas = Image.new("RGB", (tw, th), TJ_MultiImageLoader._pad_rgb(color))
+        canvas.paste(img.resize((nw, nh), resample), ((tw - nw) // 2, (th - nh) // 2))
+        return canvas
+
+    @staticmethod
+    def _resize_to_target(img, tw, th, scale_method, resample, pad_color="#000000"):
+        if scale_method == "Pad":
+            return TJ_MultiImageLoader._pad(img, tw, th, resample, pad_color)
         if scale_method == "Center Crop":
             return TJ_MultiImageLoader._center_crop(img, tw, th, resample)
         return TJ_MultiImageLoader._force_fit(img, tw, th, resample)
@@ -153,7 +179,7 @@ class TJ_MultiImageLoader:
 
     def load_images(self, image_paths_json, auto_set, match_mode, resize_input,
                     edge_size, custom_width, custom_height, megapixel, interpolation,
-                    scale_method, batch_select):
+                    scale_method, batch_select, pad_color="#000000"):
         try:
             paths = json.loads(image_paths_json)
         except json.JSONDecodeError:
@@ -185,7 +211,7 @@ class TJ_MultiImageLoader:
         for p in paths:
             try:
                 img = Image.open(self._resolve_path(p)).convert("RGB")
-                img = self._resize_to_target(img, tw, th, scale_method, resample)
+                img = self._resize_to_target(img, tw, th, scale_method, resample, pad_color)
                 arr = np.array(img).astype(np.float32) / 255.0
                 tensors.append(torch.from_numpy(arr).unsqueeze(0))
                 # 파일명(확장자 포함)만 — 저장 노드에 원본 이름을 넘길 때 사용.

@@ -6,6 +6,19 @@
 ## [Unreleased]
 
 ---
+## [2.38.0] - 2026-12-15
+
+### [Added]
+- Multi Image Loader (TJ): `scale_method` `Pad` keeps the whole image and fills the rest with `pad_color` (full palette or hex code). / 잘리지 않게 여백을 채우는 `Pad`와 여백 색상 `pad_color`(전체 색 팔레트 / 헥사코드 입력).
+- LLM (TJ): image slots grow as you connect them (`images`, `image_2` … `image_16`). Every image goes in one request at its own size, in slot order. / 이미지 슬롯이 연결할 때마다 늘어나고, 크기가 달라도 잘리지 않고 한 번에 전송.
+
+### [Changed]
+- LLM (TJ) / Scene Maker (TJ): `max_image_px` (long side, default 1024, 0 = original) now also applies to GGUF and ComfyUI TextGenerate. / 긴 변 제한이 로컬 백엔드에도 적용.
+
+### [Fixed]
+- LLM (TJ): Open Router / Custom showed `finish=stop` even when the answer was cut off; the server's reason (e.g. `length`) is shown now. / 종료 사유를 서버 값으로 표시.
+
+---
 ## [2.37.0] - 2026-12-14
 
 ### [Fixed]

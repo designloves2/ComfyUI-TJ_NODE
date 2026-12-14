@@ -22,11 +22,13 @@ import uuid
 from io import BytesIO
 
 import numpy as np
+import torch
 from aiohttp import web
 from PIL import Image
 
 import comfy.model_management
 import comfy.model_prefetch
+import comfy.utils
 from server import PromptServer
 
 from ._llm_utils import (
@@ -155,6 +157,36 @@ def _request(base, path, payload=None, timeout=60):
         raise RuntimeError(f"cannot reach {base}: {exc.reason}")
 
 
+MAX_IMAGE_SLOTS = 16   # images + image_2 .. image_16 (web/custom_llm_tj.js shows them one by one)
+
+
+def _fitted_size(height, width, max_px):
+    """(height, width) with the long side at most max_px (downscale only; 0 = original)."""
+    if max_px <= 0 or max(height, width) <= max_px:
+        return height, width
+    scale = max_px / max(height, width)
+    return max(1, round(height * scale)), max(1, round(width * scale))
+
+
+def _fit_frame(frame, max_px):
+    """One [H, W, C] image resized to the long side limit, for the local backends."""
+    height, width = _fitted_size(int(frame.shape[0]), int(frame.shape[1]), max_px)
+    if (height, width) == (int(frame.shape[0]), int(frame.shape[1])):
+        return frame
+    return comfy.utils.common_upscale(frame[None].movedim(-1, 1), width, height, "lanczos", "disabled").movedim(1, -1)[0]
+
+
+def _padded_batch(frames):
+    """TextGenerate takes one batch: images of different sizes are centred on black, never cropped."""
+    height = max(int(f.shape[0]) for f in frames)
+    width = max(int(f.shape[1]) for f in frames)
+    batch = torch.zeros((len(frames), height, width, 3), dtype=frames[0].dtype)
+    for i, frame in enumerate(frames):
+        top, left = (height - int(frame.shape[0])) // 2, (width - int(frame.shape[1])) // 2
+        batch[i, top:top + frame.shape[0], left:left + frame.shape[1]] = frame[..., :3].cpu()
+    return batch
+
+
 def _image_part(frame, max_px):
     im = Image.fromarray((frame.cpu().numpy()[..., :3].clip(0.0, 1.0) * 255.0 + 0.5).astype(np.uint8))
     if max_px > 0 and max(im.size) > max_px:
@@ -171,15 +203,15 @@ def _reference_media_content(system, prompt, images, make_part):
     asks for 'Reference Media' parts (e.g. model_format 'H3 Image R2I'): then every image is
     preceded by 'Reference Media: <Picture N>, aspect_ratio W:H' and the last text part carries the
     instruction as 'User Editing Instruction (JSON string)' plus 'User Aspect Ratio Selection: adaptive'.
-    The ratio is that of the image as it reaches this node (a batch shares one size)."""
-    count = images.shape[0]
+    The ratio is that of each image as it reaches this node. images: a list of [H, W, C] frames."""
+    count = len(images)
     if "Reference Media" not in (system or ""):
         return [make_part(i) for i in range(count)] + [{"type": "text", "text": prompt}]
     import math
-    height, width = int(images.shape[1]), int(images.shape[2])
-    g = math.gcd(width, height) or 1
     parts = []
     for i in range(count):
+        height, width = int(images[i].shape[0]), int(images[i].shape[1])
+        g = math.gcd(width, height) or 1
         parts.append({"type": "text", "text": f"Reference Media: <Picture {i + 1}>, aspect_ratio {width // g}:{height // g}"})
         parts.append(make_part(i))
     parts.append({"type": "text", "text": "User Editing Instruction (JSON string): " + json.dumps(prompt, ensure_ascii=False)
@@ -324,7 +356,7 @@ def _http_chat(backend, api_base, model, system, prompt, images, context, max_to
     if not model.strip():
         raise ValueError("No model id set - press Connect & test and pick one.")
     content = prompt
-    if images is not None and images.shape[0]:
+    if images:
         content = _reference_media_content(system, prompt, images, lambda i: _image_part(images[i], max_image_px))
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
     limit = int(max_tokens)
@@ -339,7 +371,8 @@ def _http_chat(backend, api_base, model, system, prompt, images, context, max_to
     text = message.get("content")
     if isinstance(text, list):
         text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
-    return (text or "").strip(), reply.get("usage") or {}
+    finish = ((reply.get("choices") or [{}])[0]).get("finish_reason") or "stop"
+    return (text or "").strip(), reply.get("usage") or {}, finish
 
 
 def model_inputs(n_ctx=4096):
@@ -365,19 +398,19 @@ def model_inputs(n_ctx=4096):
         "context": ("INT", {"default": 0, "min": 0, "max": 2_000_000,
                             "tooltip": "Known context window; max_tokens is capped to half of it. 0 = unknown."}),
         "max_image_px": ("INT", {"default": 1024, "min": 0, "max": 8192,
-                                 "tooltip": "Longest image edge sent to Open Router / Custom (downscale only). 0 = original size."}),
+                                 "tooltip": "Longest image edge the model receives, every backend (downscale only). 0 = original size."}),
     }
 
 
-def _needed_n_ctx(system, prompt, images, max_tokens):
+def _needed_n_ctx(system, prompt, images, max_tokens, max_image_px=0):
     """Rough context size a GGUF call needs, rounded up to 4096. Estimated before loading, so errs high:
     ~3.5 ASCII chars or 1 other char per token, 1 image token per 28x28 px (Qwen-VL), plus room for the answer."""
     text = f"{system or ''}{prompt or ''}"
     ascii_chars = sum(c < "" for c in text)
     tokens = ascii_chars / 3.5 + (len(text) - ascii_chars) + 512
-    if images is not None and images.shape[0] > 0:
-        count, height, width = images.shape[0], images.shape[1], images.shape[2]
-        tokens += count * min(max(height * width // 784, 1024), 16384)
+    for frame in (images if images is not None else []):
+        height, width = _fitted_size(int(frame.shape[0]), int(frame.shape[1]), max_image_px)
+        tokens += min(max(height * width // 784, 1024), 16384)
     tokens += min(int(max_tokens), 8192)
     return min(int(-(-tokens // 4096) * 4096), 131072)
 
@@ -430,7 +463,7 @@ class LLMSession:
 
     def _gguf(self, system, prompt, images, max_tokens, seed, progress):
         """n_ctx is the minimum: it grows when the input needs more, and once more if llama.cpp still says it is full."""
-        needed = _needed_n_ctx(system, prompt, images, max_tokens)
+        needed = _needed_n_ctx(system, prompt, images, max_tokens, self.max_image_px)
         if needed > int(self.n_ctx):
             print(f"[TJ_LLM] n_ctx {self.n_ctx} -> {needed} (auto, to fit the input and the answer)")
             self.close()
@@ -447,7 +480,7 @@ class LLMSession:
             return self._gguf_once(system, prompt, images, max_tokens, seed, progress)
 
     def _gguf_once(self, system, prompt, images, max_tokens, seed, progress):
-        vision = images is not None and images.shape[0] > 0
+        vision = bool(images)
         if self._llm is not None and vision and not self._vision:
             self.close()
         if self._llm is None:
@@ -455,7 +488,7 @@ class LLMSession:
         content = prompt
         if vision:
             content = _reference_media_content(system, prompt, images,
-                                               lambda i: {"type": "image_url", "image_url": {"url": tensor_to_data_uri(images[i:i + 1])}})
+                                               lambda i: {"type": "image_url", "image_url": {"url": tensor_to_data_uri(_fit_frame(images[i], self.max_image_px))}})
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
         pieces, finish = [], "stop"
         stream = self._llm.create_chat_completion(messages=messages, max_tokens=int(max_tokens), temperature=float(self.temperature),
@@ -476,7 +509,9 @@ class LLMSession:
         return "".join(pieces).strip(), finish
 
     def generate(self, prompt, system="", images=None, max_tokens=2000, seed=0, call_id=""):
-        """Returns (text, usage); sends tj_llm_progress events while it runs."""
+        """Returns (text, usage); sends tj_llm_progress events while it runs.
+        images: a [B, H, W, C] batch or a list of [H, W, C] frames of any sizes."""
+        images = list(images) if images is not None else []
         progress = _Progress(self.backend, self.label, call_id)
         progress.start()
         usage, finish = {}, "stop"
@@ -489,20 +524,21 @@ class LLMSession:
                         raise FileNotFoundError("No text-encoder model found in models/text_encoders. This backend needs a local model: put one there, or switch the backend to Open Router / Connect Custom (no local model needed).")
                     self.clip = _load_clip_from_text_encoder(self.text_encoder_name, self.clip_loader_type)
                 full_prompt = f"{system}\n\n{prompt}" if system else prompt
+                batch = _padded_batch([_fit_frame(f, self.max_image_px) for f in images]) if images else None
                 try:
-                    text = str(_generate_with_textgenerate(self.clip, full_prompt, max_tokens, seed, image=images, mtp=self.mtp)).strip()
+                    text = str(_generate_with_textgenerate(self.clip, full_prompt, max_tokens, seed, image=batch, mtp=self.mtp)).strip()
                 except TypeError as exc:
                     if "MTPHead" not in str(exc):
                         raise
                     # ComfyUI 0.41: an interrupted Qwen3.5 MTP run leaves a prefetch queue entry whose cleanup then
                     # fails on every later run until restart. Drop the stale queue and run again.
                     comfy.model_prefetch.PREFETCH_QUEUES.clear()
-                    text = str(_generate_with_textgenerate(self.clip, full_prompt, max_tokens, seed, image=images, mtp=self.mtp)).strip()
+                    text = str(_generate_with_textgenerate(self.clip, full_prompt, max_tokens, seed, image=batch, mtp=self.mtp)).strip()
                 if self.unload_after_call:
                     comfy.model_management.unload_all_models()
                     comfy.model_management.soft_empty_cache()
             else:
-                text, usage = _http_chat(self.backend, self.api_base, self.model, system, prompt, images, self.context, max_tokens, self.temperature, self.max_image_px)
+                text, usage, finish = _http_chat(self.backend, self.api_base, self.model, system, prompt, images, self.context, max_tokens, self.temperature, self.max_image_px)
             usage = progress.finish(text, finish, usage)
         except Exception as exc:
             progress.fail(exc)
@@ -543,6 +579,8 @@ class TJ_CustomLLM:
                 "system_prompt": ("STRING", {"multiline": True, "default": "",
                                              "tooltip": "Used as written. When empty, the picked preset's text is used."}),
                 "images": ("IMAGE", {"tooltip": "Optional images for a vision model (every frame is sent)."}),
+                # more images, each at its own size; the panel shows the next slot when one is linked
+                **{f"image_{i}": ("IMAGE",) for i in range(2, MAX_IMAGE_SLOTS + 1)},
                 "clip": ("CLIP", {"tooltip": "TextGenerate backend: use this loaded text encoder instead of text_encoder_name."}),
                 **model_inputs(),
                 # all backends
@@ -585,13 +623,15 @@ class TJ_CustomLLM:
             max_tokens=2000, temperature=0.7, seed=0, strip_thinking=True, mtp=True, model_format=NO_CHOICE,
             aesthetic="", vision_task=NO_CHOICE, camera_info="", **kw):
         prompt = join_camera_info(prompt, camera_info)
+        slots = [images] + [kw.get(f"image_{i}") for i in range(2, MAX_IMAGE_SLOTS + 1)]
+        frames = [frame for batch in slots if batch is not None for frame in batch]   # slot order = <Picture N>
         system = compose_system(system_prompt.strip() or _preset_text(system_preset), model_format, aesthetic, vision_task,
-                                images is not None and images.shape[0] > 0)
+                                bool(frames))
         started = time.time()
         session = LLMSession(backend, clip, gguf_model, mmproj_file, chat_handler, n_gpu_layers, n_ctx, text_encoder_name,
                              clip_loader_type, api_base, model, context, max_image_px, temperature, strip_thinking, mtp)
         try:
-            text, usage = session.generate(prompt, system, images, max_tokens, seed)
+            text, usage = session.generate(prompt, system, frames, max_tokens, seed)
         finally:
             session.close()
         if model_format in MODEL_FORMAT_JSON_FIELD:

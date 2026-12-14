@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.37.0
+# ✨ TJ_NODE v2.38.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -26,6 +26,14 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 [CHANGELOG.md](CHANGELOG.md) 참고). 자세한 옵션은 하단 섹션 참고.
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
+
+## 🖼 LLM 이미지 여러 장 · Multi Image Loader Pad — v2.38.0
+
+`LLM (TJ)`는 연결할 때마다 이미지 슬롯이 늘어나고(최대 16), 크기가 달라도 잘리지 않고 한 번에 보냅니다. `max_image_px`는 모든 백엔드에 적용됩니다.
+`Multi Image Loader (TJ)`의 `scale_method`에 `Pad`가 생겼고, 여백 색은 팔레트나 헥사코드로 고릅니다.
+LLM (TJ) now takes several images in growing slots; Multi Image Loader can pad instead of crop.
+
+---
 
 ## 🎥 Camera Control (TJ) — 3D 카메라 프롬프트 — v2.32.0
 
@@ -864,6 +872,9 @@ Core Features:
 
 ## ✨ Multi Image Loader (TJ)
 
+**비율이 다른 이미지**: `scale_method`를 `Pad`로 두면 잘라내지 않고 전체를 맞춘 뒤 남는 부분을 `pad_color`(기본 검정)로 채웁니다. 크기는 첫 번째 이미지 기준입니다.
+`scale_method` = `Pad` keeps the whole image and fills the rest with `pad_color`.
+
 TJ Workflow의 핵심 입력 허브입니다.
 Core input hub of TJ Workflow.
 
@@ -1302,6 +1313,9 @@ GGUF `general.architecture` 태그를 미리 알 수 없어서(TXT_ARCH_LIST 에
 ---
 
 ## ✨ LLM (TJ)
+
+**이미지 여러 장**: `images`에 연결하면 `image_2`, `image_3` … 슬롯이 하나씩 생깁니다(최대 16). 크기가 달라도 원본 비율 그대로 **한 번의 요청**에 담기고, 슬롯 순서가 `<Picture N>` 순서입니다. `max_image_px`(긴 변, 0 = 원본)로 줄여 보냅니다. 이미지 *리스트*(Make Image List)를 연결하면 장수만큼 반복 실행되니 슬롯에 직접 연결하세요.
+Connect `images` and the next slot appears. Each image is sent at its own aspect ratio in one request; `max_image_px` limits the long side.
 
 > `mtp`(켜짐/꺼짐, 기본 켬): `ComfyUI TextGenerate`일 때만 보입니다. MTP 가중치가 있는 Qwen3.5 모델을 더 빠르게 돌리며, ComfyUI 0.41에서 생성을 취소한 뒤
 > `MTPHead` 오류가 나면 끄거나 ComfyUI를 재시작하세요(자동 복구도 시도합니다). `Scene Maker (TJ)`에도 같은 스위치가 있습니다.

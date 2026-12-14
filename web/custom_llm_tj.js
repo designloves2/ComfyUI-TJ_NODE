@@ -153,6 +153,49 @@ function openPresetManager(node) {
     });
 }
 
+// ── image slots ─────────────────────────────────────────────────────────────────────────────
+// "images" plus image_2 .. image_16: one empty slot is shown after the last linked one.
+const MAX_IMAGE_SLOTS = 16;
+const slotName = (i) => (i === 1 ? "images" : `image_${i}`);
+
+function syncImageSlots(node) {
+    let last = 0;
+    for (let i = 1; i <= MAX_IMAGE_SLOTS; i++) {
+        if (node.inputs?.find((x) => x.name === slotName(i))?.link != null) last = i;
+    }
+    const want = Math.min(MAX_IMAGE_SLOTS, last + 1);
+    for (let s = (node.inputs?.length || 0) - 1; s >= 0; s--) {
+        const m = /^image_(\d+)$/.exec(node.inputs[s].name);
+        if (m && Number(m[1]) > want) node.removeInput(s);
+    }
+    for (let i = 2; i <= want; i++) {
+        if (!node.inputs.some((x) => x.name === slotName(i))) node.addInput(slotName(i), "IMAGE");
+    }
+    groupImageSlots(node);
+    const needed = node.computeSize()[1];
+    if (node.size[1] < needed) node.setSize([node.size[0], needed]);
+    node.setDirtyCanvas?.(true, true);
+}
+
+// A new socket is appended at the bottom; move it back under "images" (the order the node
+// declares). Each link remembers its socket by number, so the numbers are rewritten too.
+function groupImageSlots(node) {
+    const inputs = node.inputs || [];
+    const images = inputs.find((x) => x.name === "images");
+    if (!images) return;
+    const extra = inputs.filter((x) => /^image_\d+$/.test(x.name))
+        .sort((a, b) => Number(a.name.slice(6)) - Number(b.name.slice(6)));
+    const ordered = inputs.filter((x) => !extra.includes(x));
+    ordered.splice(ordered.indexOf(images) + 1, 0, ...extra);
+    if (ordered.every((x, i) => x === inputs[i])) return;
+    inputs.splice(0, inputs.length, ...ordered);
+    ordered.forEach((input, slot) => {
+        if (input.link == null) return;
+        const link = node.graph?.getLink ? node.graph.getLink(input.link) : node.graph?.links?.[input.link];
+        if (link) link.target_slot = slot;
+    });
+}
+
 // ── wireless Set/Get (same recipe as the other TJ nodes) ─────────────────────────────────────
 
 function collectExistingSets(node) {
@@ -257,6 +300,8 @@ app.registerExtension({
     name: "TJ.CustomLLM",
     async nodeCreated(node) {
         if ((node.comfyClass || node.type) !== NODE) return;
+        // after a workflow has been loaded: the loader needs every declared socket to match the links
+        setTimeout(() => syncImageSlots(node), 0);
         setupWireless(node);
         resizableMultiline(node, "prompt", "height_prompt", 120);
         resizableMultiline(node, "system_prompt", "height_system_prompt", 90);
@@ -268,12 +313,18 @@ app.registerExtension({
         node.onConfigure = function () {
             origConfigure?.apply(this, arguments);
             requestAnimationFrame(() => {
+                syncImageSlots(this);
                 updateVisibility(this, { keepSize: true });
                 this._tjReloadPresets?.();
                 this._tjUpdateGetReceiverOptions?.();
                 const gw = findW(this, "get_name");
                 if (gw && gw.value && gw.value !== "(none)") this._tjConnectGetReceiver?.(gw.value);
             });
+        };
+        const origConnections = node.onConnectionsChange;
+        node.onConnectionsChange = function () {
+            origConnections?.apply(this, arguments);
+            setTimeout(() => this.graph && syncImageSlots(this), 0);   // after the link change has finished
         };
         const origDraw = node.onDrawForeground;
         node.onDrawForeground = function () {

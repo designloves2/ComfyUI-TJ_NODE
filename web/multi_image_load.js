@@ -280,6 +280,15 @@ function updateWidgetVisibility(node) {
         }
     }
 
+    // the pad colour only matters for Pad; older workflows load a non-colour value here
+    const padColor = findWidget(node, "pad_color");
+    if (padColor) {
+        if (!/^#[0-9a-f]{6}$/i.test(padColor.value || "")) padColor.value = "#000000";
+        // the value lives in this widget; the row in the panel (palette + hex) edits it
+        hideWidget(padColor);
+        node._tjSyncPadRow?.(scaleMethod?.value === "Pad", padColor.value);
+    }
+
     cleanupAndSyncResizeInputs(node);
 
     requestAnimationFrame(() => {
@@ -480,6 +489,15 @@ app.registerExtension({
                 };
             }
 
+            const scaleMethodW = findWidget(node, "scale_method");
+            if (scaleMethodW) {
+                const origScale = scaleMethodW.callback;
+                scaleMethodW.callback = function (v) {
+                    origScale?.call(this, v);
+                    updateWidgetVisibility(node);
+                };
+            }
+
             const autoSetW = getAutoSetWidget(node);
             if (autoSetW) {
                 const origAutoCb = autoSetW.callback;
@@ -585,6 +603,110 @@ app.registerExtension({
             stackPanel.appendChild(grid);
             stackPanel.appendChild(thumbCtrl);
 
+            // == Pad colour: full palette and hex code (scale_method "Pad" only) ==
+            const padRow = document.createElement("div");
+            padRow.style.cssText = "display:none;flex-direction:column;gap:5px;";
+            const drag = "position:relative;cursor:crosshair;touch-action:none;border:1px solid #0055bb;border-radius:4px;";
+            const dot = "position:absolute;width:10px;height:10px;margin:-6px 0 0 -6px;border:1px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000;pointer-events:none;";
+            const padArea = document.createElement("div");   // saturation left-right, brightness up-down
+            padArea.style.cssText = drag + "height:110px;";
+            const areaDot = document.createElement("div");
+            areaDot.style.cssText = dot;
+            padArea.appendChild(areaDot);
+            const padHue = document.createElement("div");
+            padHue.style.cssText = drag + "height:14px;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);";
+            const hueDot = document.createElement("div");
+            hueDot.style.cssText = dot + "top:7px;";
+            padHue.appendChild(hueDot);
+            const padLine = document.createElement("div");
+            padLine.style.cssText = "display:flex;gap:6px;align-items:center;";
+            const padLabel = document.createElement("span");
+            padLabel.textContent = "Pad color";
+            padLabel.style.cssText = "font-size:12px;color:#00bfff;white-space:nowrap;";
+            const padSwatch = document.createElement("span");
+            padSwatch.style.cssText = "width:44px;height:26px;border:1px solid #00bfff;border-radius:4px;";
+            const padHex = document.createElement("input");
+            padHex.type = "text";
+            padHex.maxLength = 7;
+            padHex.spellcheck = false;
+            padHex.placeholder = "#000000";
+            padHex.title = "Hex colour code, e.g. #ff8800 or f80";
+            padHex.style.cssText = "flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid #00bfff;border-radius:4px;background:#000;color:#00bfff;font-size:12px;box-sizing:border-box;";
+            padLine.append(padLabel, padSwatch, padHex);
+            padRow.append(padArea, padHue, padLine);
+
+            const toHex = (text) => {
+                let v = String(text || "").trim().replace(/^#/, "").toLowerCase();
+                if (/^[0-9a-f]{3}$/.test(v)) v = [...v].map((c) => c + c).join("");
+                return /^[0-9a-f]{6}$/.test(v) ? "#" + v : null;
+            };
+            const hsvToHex = (h, s, v) => "#" + [5, 3, 1].map((n) => {
+                const k = (n + h / 60) % 6;
+                return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0");
+            }).join("");
+            const hexToHsv = (hex) => {
+                const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+                const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+                let h = 0;
+                if (d) h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+                return [h * 60, max ? d / max : 0, max];
+            };
+            let hsv = [0, 0, 0];   // kept apart from the hex so black and grey do not lose the chosen hue
+            const paint = (hex) => {
+                padArea.style.background = `linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl(${hsv[0]},100%,50%))`;
+                areaDot.style.left = `${hsv[1] * 100}%`;
+                areaDot.style.top = `${(1 - hsv[2]) * 100}%`;
+                hueDot.style.left = `${(hsv[0] / 360) * 100}%`;
+                padSwatch.style.background = hex;
+            };
+            const store = (hex) => {
+                const w = findWidget(node, "pad_color");
+                if (w) w.value = hex;
+                node.graph?.setDirtyCanvas(true, true);
+            };
+            const show = (hex) => {
+                if (hsvToHex(...hsv) !== hex) hsv = hexToHsv(hex);
+                paint(hex);
+            };
+            const pick = () => {
+                const hex = hsvToHex(...hsv);
+                store(hex);
+                padHex.value = hex;
+                paint(hex);
+            };
+            const onDrag = (el, apply) => {
+                const at = (e) => {
+                    const r = el.getBoundingClientRect();
+                    const clamp = (n) => Math.max(0, Math.min(1, n));
+                    apply(clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height));
+                    pick();
+                };
+                el.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); at(e); });
+                el.addEventListener("pointermove", (e) => { if (el.hasPointerCapture(e.pointerId)) at(e); });
+            };
+            onDrag(padArea, (x, y) => { hsv = [hsv[0], x, 1 - y]; });
+            onDrag(padHue, (x) => { hsv = [Math.min(x * 360, 359.9), hsv[1], hsv[2]]; });
+            // full six-digit codes apply while typing; short codes and mistakes are settled on leaving the box
+            padHex.addEventListener("input", () => {
+                if (!/^#?[0-9a-f]{6}$/i.test(padHex.value.trim())) return;
+                const hex = toHex(padHex.value);
+                store(hex);
+                show(hex);
+            });
+            padHex.addEventListener("change", () => {
+                const hex = toHex(padHex.value) || toHex(findWidget(node, "pad_color")?.value) || "#000000";
+                store(hex);
+                show(hex);
+                padHex.value = hex;
+            });
+            node._tjSyncPadRow = (visible, value) => {
+                padRow.style.display = visible ? "flex" : "none";
+                const hex = toHex(value) || "#000000";
+                show(hex);
+                if (document.activeElement !== padHex) padHex.value = hex;
+            };
+
+            container.appendChild(padRow);
             container.appendChild(urlBar);
             container.appendChild(stackPanel);
 
@@ -598,7 +720,8 @@ app.registerExtension({
                 const gridH = rows * (thumbSize + 8) + 12;
                 grid.style.maxHeight = gridH + "px";
                 grid.style.minHeight = gridH + "px";
-                const total = 28 + 6 + 24 + 4 + gridH + 4 + 20 + 16;
+                const padH = padRow.style.display === "none" ? 0 : 170;
+                const total = padH + 28 + 6 + 24 + 4 + gridH + 4 + 20 + 16;
                 return [220, total];
             };
 
