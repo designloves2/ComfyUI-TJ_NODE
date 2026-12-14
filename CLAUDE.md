@@ -48,7 +48,9 @@ GitHub: `designloves2/ComfyUI-TJ_NODE`. Comfy Registry와 ComfyUI-Manager 둘 �
   의존성은 `requirements.txt` (`llama-cpp-python`, `openpyxl`, `imageio`, `imageio-ffmpeg`).
 - 실행: ComfyUI 자체를 재시작해야 Python 변경이 적용됨. **JS만 바꿨으면 브라우저 새로고침이면 충분.**
 - 이 환경의 ComfyUI: `C:\AI\ComfyUI-Easy-Install\` (임베디드 파이썬 `python_embeded\python.exe`, 포트 8188).
-  재시작 API: `POST /manager/reboot`. 로컬 Windows 환경 한정이며 다른 PC에서는 확인 필요.
+  **ComfyUI는 AI One Studio Manager 앱이 관리.** bat 실행·프로세스 종료 금지. 로컬 Windows 환경 한정이며 다른 PC에서는 확인 필요.
+  - 살아 있는 서버: `GET /queue`가 비었는지 확인 → `POST /api/manager/reboot` (`Content-Type: application/json`, 본문 `{}`). 8188이 돌아오는지 확인(약 5분까지).
+  - 죽은 서버: computer-use로 Manager의 ComfyUI 카드 `Restart` (`C:\AI\AI-One-Server\src-tauri\target\release\ai-one-studio-manager.exe`, 세션당 접근 승인 1회. 트레이에 숨었으면 exe를 다시 실행하면 같은 창이 복원됨).
 - 자동 테스트: **없음** (pytest 등 설정 없음). 검증은 ComfyUI에서 노드를 실제로 돌려 확인.
   시스템 `python`에는 PIL/numpy가 없으니 스크립트는 임베디드 파이썬으로 실행.
 - 빌드 단계 없음 (JS 번들러 없음).
