@@ -88,3 +88,14 @@ GPU 가속은 없습니다. 최신 모델(Gemma4/Qwen3-VL)은 버전에 따라 �
 
 - vision(멀티모달) GGUF 는 **모델 본체 + mmproj** 두 파일이 모두 필요합니다.
 - 모델은 `models/text_encoders/` (하위 폴더 포함) 에 두면 노드에서 인식합니다.
+
+---
+
+## Qwen4 (qwen4exp) 모델 / Qwen4 models
+
+`Qwen4-35B-A3B` 계열 GGUF는 `llama-cpp-python` **0.4.10 이상**이 필요합니다. 0.4.7에서는
+`unknown pre-tokenizer type: 'qwen4'` 로 로드가 실패합니다. JamePeng 포크의 최신 소스로 위 A 방법(CUDA 빌드)을 다시 실행하세요.
+RTX 50 시리즈는 CUDA 12.8 이상(시험: 13.1)이 필요합니다. 파일이 둘로 나뉜 GGUF는 `-00001-of-0000N` 만 고르면 됩니다.
+
+Qwen4-35B-A3B needs `llama-cpp-python` 0.4.10 or newer; rebuild with option A from the latest source. Pick only the `-00001-of-0000N` file of a split GGUF.
+
