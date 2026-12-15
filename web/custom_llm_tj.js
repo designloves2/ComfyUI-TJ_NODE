@@ -315,6 +315,10 @@ app.registerExtension({
             requestAnimationFrame(() => {
                 syncImageSlots(this);
                 updateVisibility(this, { keepSize: true });
+                // hiding the widgets this backend does not use lowers the height the node needs: fit again,
+                // or the height the saved workflow carried is left as a blank margin at the bottom
+                const need = this.computeSize()[1];
+                if (Math.abs(this.size[1] - need) > 0.5) this.setSize([this.size[0], need]);
                 this._tjReloadPresets?.();
                 this._tjUpdateGetReceiverOptions?.();
                 const gw = findW(this, "get_name");

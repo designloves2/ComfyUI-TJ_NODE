@@ -5,6 +5,9 @@
 ---
 ## [Unreleased]
 
+### [Fixed]
+- LLM (TJ): a blank margin was left at the bottom of the node after loading a workflow, because the unused backend widgets were hidden after the height was fitted. The node now fits again after hiding them. / 워크플로우를 불러온 뒤 노드 하단에 빈 공간이 남던 문제 수정(안 쓰는 백엔드 위젯을 숨긴 뒤 높이를 다시 맞춤).
+
 ### [Docs]
 - Qwen4-35B-A3B (QUASAR, architecture `qwen4exp`) needs `llama-cpp-python` 0.4.10 or newer (bundles a llama.cpp that knows the `qwen4` tokenizer); 0.4.7 fails with `unknown pre-tokenizer type: 'qwen4'`. Tested in LLM (TJ) with IQ2_S: about 96 tok/s, image input and the `Minimax H3 (Video)` format work. Build steps are in `LLAMA_GPU_SETUP.md`. / Qwen4 모델은 `llama-cpp-python` 0.4.10 이상이 필요합니다(0.4.7은 토크나이저 오류). LLM (TJ)에서 IQ2_S 시험: 약 96 tok/s, 이미지 입력과 H3 영상 형식 정상.
 
