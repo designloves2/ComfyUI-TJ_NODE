@@ -28,6 +28,7 @@ const AUTO_SET_PROVIDER_TYPES = new Set([
     "TJ_NODE_Krea2UnetLoaderGGUF",
     "TJ_NODE_Krea2ClipLoaderGGUF",
     "TJ_VideoResize",
+    "TJ_MotionSmooth",
     "TJ_TextEncodeQwenImage21",
     "TJ_H3Reference",
     "TJ_H3ImageToVideo",

@@ -81,6 +81,7 @@ from .nodes.video import (
     TJ_H3_OneTakeSampler,
     TJ_LTX25ClipLoaderGGUF,
     TJ_VideoResize,
+    TJ_MotionSmooth,
 )
 
 # ── LLM ───────────────────────────────────────────────────────────────────
@@ -193,6 +194,7 @@ NODE_CLASS_MAPPINGS = {
     "TJ_H3_OneTakeSampler":     TJ_H3_OneTakeSampler,
     "TJ_LTX25ClipLoaderGGUF":   TJ_LTX25ClipLoaderGGUF,
     "TJ_VideoResize":           TJ_VideoResize,
+    "TJ_MotionSmooth":          TJ_MotionSmooth,
 
     # LLM
     "TJ_PromptEnhancer":    TJ_PromptEnhancer,
@@ -301,6 +303,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "TJ_H3_OneTakeSampler":     "MiniMax H3 One-Take Sampler (TJ)",
     "TJ_LTX25ClipLoaderGGUF":   "LTX25 CLIP GGUF LOADER (TJ)",
     "TJ_VideoResize":           "Video Resize (TJ)",
+    "TJ_MotionSmooth":          "Motion Smooth (TJ)",
 
     # LLM
     "TJ_PromptEnhancer":    "Prompt Enhancer (TJ)",

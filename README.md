@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.38.0
+# ✨ TJ_NODE v2.39.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -26,6 +26,15 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 [CHANGELOG.md](CHANGELOG.md) 참고). 자세한 옵션은 하단 섹션 참고.
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
+
+## 🎞 Motion Smooth (TJ) — 프레임 수를 유지하는 모션 블러 — v2.39.0
+
+영상의 해상도·프레임 수·fps·길이는 그대로 두고, 타이밍이 어긋난 프레임만 맞춘 뒤 **움직이는 곳에만** 자연스러운 모션 블러(180° 셔터처럼)를 더합니다.
+움직임이 없는 곳은 원본 픽셀 그대로입니다. `blur_strength`(0~3, 기본 1.0)로 세기를 조절합니다. 0이면 블러 없이 원본과 같습니다.
+RIFE 4.9 가중치(`rife49.pth`)가 필요합니다(없으면 오류 메시지에 위치 안내, 자동 다운로드 없음).
+Keeps resolution, frame count, fps and length; fixes frames that are off their time slot, then adds motion blur only where things move (like a 180° shutter).
+
+---
 
 ## 🖼 LLM 이미지 여러 장 · Multi Image Loader Pad — v2.38.0
 
@@ -1654,6 +1663,23 @@ Recommended Usage:
 * CATEGORY: `✨ TJ_Node/Utility`
 
 ---
+
+## ✨ Motion Smooth (TJ)
+
+DenoMCP의 모션 스무스 원리(공개 페이지의 설명)를 보고 독자적으로 다시 만든 노드입니다. 코드는 가져오지 않았습니다.
+A reimplementation of the principle described on DenoMCP's public page; no code was copied.
+
+| 입력 / Input | 설명 / Description |
+|---|---|
+| `images` | 입력 영상 프레임 / input frames |
+| `fix_timing` | 장면마다 반복되는 타이밍 어긋남을 찾아 어긋난 프레임만 RIFE로 다시 만듭니다 (기본 켬) / re-render only frames that are off their slot |
+| `motion_blur` | 앞뒤 프레임 쪽의 보간 장면을 합쳐 모션 블러를 만듭니다 (기본 켬, 약 3배 시간) / blend interpolated moments before and after each frame |
+| `blur_strength` | 0~1은 블러를 섞는 비율(0 = 원본과 동일), 1~3은 가상 셔터가 길어집니다 (기본 1.0). 0.5 정도가 디테일이 더 남습니다 / 0-1 mixes the blur in, above 1 lengthens the shutter |
+
+- 출력: `images`(프레임 수 동일), `report`(장면, 주기, 다시 만든 프레임의 JSON).
+- 움직임이 거의 없는 픽셀(앞뒤 프레임과 2% 미만 차이)은 블러가 0이고, 8% 이상 변하면 전체 블러가 걸립니다. 임곗값은 한 영상으로 정한 값이라 다른 영상에서 조정이 필요할 수 있습니다.
+- 가중치: `models/rife/`, 이 노드 팩의 `models/`, 또는 `custom_nodes/*/ckpts/rife/`에서 `rife49.pth`를 찾습니다.
+- 한계: 정지 프레임으로 보면 블러가 걸린 곳의 디테일이 줄어듭니다(재생에서는 움직임이 이어져 보임). 어긋남이 없는 영상은 "regular"로 판정해 블러만 적용합니다.
 
 ## ✨ Video Grid Comparer (TJ)
 

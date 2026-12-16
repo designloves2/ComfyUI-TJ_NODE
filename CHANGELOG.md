@@ -5,6 +5,12 @@
 ---
 ## [Unreleased]
 
+---
+## [2.39.0] - 2026-12-16
+
+### [Added]
+- Motion Smooth (TJ): keeps the frame count, resolution, fps and length. It finds frames that are off their time slot per scene and re-renders only those with RIFE 4.9, then adds motion blur only where things move (like a 180 degree shutter); still areas keep their original pixels. `blur_strength` 0-3 (default 1.0, 0 = no blur). Needs `rife49.pth` (searched in `models/rife/`, the pack's `models/`, and `custom_nodes/*/ckpts/rife/`). / 프레임 수·해상도·fps·길이를 그대로 두고, 장면마다 타이밍이 어긋난 프레임만 RIFE 4.9로 다시 만든 뒤 움직이는 곳에만 모션 블러를 더합니다(180° 셔터처럼, 움직임 없는 곳은 원본 픽셀 유지). `blur_strength` 0~3(기본 1.0, 0이면 블러 없음). `rife49.pth` 필요.
+
 ### [Fixed]
 - LLM (TJ): a blank margin was left at the bottom of the node after loading a workflow, because the unused backend widgets were hidden after the height was fitted. The node now fits again after hiding them. / 워크플로우를 불러온 뒤 노드 하단에 빈 공간이 남던 문제 수정(안 쓰는 백엔드 위젯을 숨긴 뒤 높이를 다시 맞춤).
 
