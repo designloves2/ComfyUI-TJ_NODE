@@ -95,6 +95,7 @@ export const TJ_LAUNCHER_NODES = [
   { category: "Video", title: "Save & Preview Video (TJ)", type: "Save & Preview Video (TJ)" },
   { category: "Video", title: "Wan SCAIL Extend Sampler (TJ)", type: "Wan SCAIL Extend Sampler (TJ)" },
   { category: "Video", title: "Motion Smooth (TJ)", type: "TJ_MotionSmooth" },
+  { category: "Video", title: "Film Grain (TJ)", type: "TJ_FilmGrain" },
   { category: "Video", title: "Create SCAIL-2 Colored Mask (TJ)", type: "TJ_SCAIL2ColoredMask" },
   { category: "Video", title: "LTX25 CLIP GGUF LOADER (TJ)", type: "LTX25 CLIP GGUF LOADER (TJ)" },
   { category: "Video", title: "Video Resize (TJ)", type: "Video Resize (TJ)" },

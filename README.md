@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.39.0
+# ✨ TJ_NODE v2.40.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -26,6 +26,14 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 [CHANGELOG.md](CHANGELOG.md) 참고). 자세한 옵션은 하단 섹션 참고.
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
+
+## 🎞 Film Grain (TJ) — GPU 필름 그레인 — v2.40.0
+
+ComfyUI 기본 `GLSLShader` 대신 쓰는 필름 그레인 노드입니다. torch 연산만 쓰고 프레임을 몇 장씩 나눠 처리해서, 긴 고해상도 영상도 메모리가 출력 크기만큼만 듭니다
+(1920x1088 240프레임이 약 12~17초). `animated`(기본 켬)는 프레임마다 다른 그레인을 넣고, 끄고 `seed` 0이면 모든 프레임이 같은 패턴입니다. `amount` 0이면 입력 그대로입니다.
+Film grain on the GPU with torch only, a few frames at a time; every frame gets its own grain when `animated` is on.
+
+---
 
 ## 🎞 Motion Smooth (TJ) — 프레임 수를 유지하는 모션 블러 — v2.39.0
 
@@ -1680,6 +1688,21 @@ A reimplementation of the principle described on DenoMCP's public page; no code 
 - 움직임이 거의 없는 픽셀(앞뒤 프레임과 2% 미만 차이)은 블러가 0이고, 8% 이상 변하면 전체 블러가 걸립니다. 임곗값은 한 영상으로 정한 값이라 다른 영상에서 조정이 필요할 수 있습니다.
 - 가중치: `models/rife/`, 이 노드 팩의 `models/`, 또는 `custom_nodes/*/ckpts/rife/`에서 `rife49.pth`를 찾습니다.
 - 한계: 정지 프레임으로 보면 블러가 걸린 곳의 디테일이 줄어듭니다(재생에서는 움직임이 이어져 보임). 어긋남이 없는 영상은 "regular"로 판정해 블러만 적용합니다.
+
+## ✨ Film Grain (TJ)
+
+| 입력 / Input | 설명 / Description |
+|---|---|
+| `images` | 입력 프레임 / input frames (알파 채널은 그대로 유지 / alpha is kept) |
+| `amount` | 0~1 (기본 0.25). 0이면 입력 그대로 / 0 returns the input unchanged |
+| `size` | 0.01~3.0 (기본 0.1). 작을수록 고운 입자 / smaller = finer |
+| `color` | 0 = 단색, 1 = 채널별 입자 / 0 = monochrome, 1 = per-channel grain |
+| `lum_bias` | 0 = 균일, 1 = 어두운 곳 위주 / 0 = uniform, 1 = shadows |
+| `noise_mode` | `smooth`(보간) / `grainy`(셀마다 하나의 값) |
+| `seed`, `animated` | `animated` 켬(기본)이면 프레임마다 다른 그레인, 끄고 `seed` 0이면 고정 패턴(기존 셰이더와 같음) / per-frame grain, or the old fixed pattern |
+
+- 스튜디오 원 후처리의 Add Grain 셰이더와 같은 노이즈(PCG 해시, quintic 보간, `amount`×0.15)를 torch로 옮긴 것으로, 셰이더 알고리즘의 파이썬 기준 구현과 최대 오차 3e-7입니다.
+- 메모리: 프레임을 몇 장씩 처리하고 결과를 하나의 출력 텐서에 씁니다(추가 RAM ≈ 출력 크기). 기본 설정 1920x1088 240프레임: 서버 기록 17초 / 11.6초, VRAM 약 2GB(하니스 측정).
 
 ## ✨ Video Grid Comparer (TJ)
 

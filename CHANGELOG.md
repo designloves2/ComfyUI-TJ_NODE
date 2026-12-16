@@ -6,6 +6,12 @@
 ## [Unreleased]
 
 ---
+## [2.40.0] - 2026-12-17
+
+### [Added]
+- Film Grain (TJ): film grain with torch maths only, on the GPU, a few frames at a time. Built to replace ComfyUI's GLSLShader for grain, which copies every frame to the CPU as float32 and reads back four full-size RGBA outputs per frame (about +3.9 GB of server RAM for 24 frames of 1920x1088, growing linearly). 240 frames of 1920x1088 take about 12-17 s and about 5.5 GB more RAM (the output tensor). Same noise as the Studio grain shader (PCG hash, quintic `smooth` or `grainy`, `amount` 0.15 scale, `color`, `lum_bias`); `animated` (default on) gives every frame its own grain, off with `seed` 0 gives the old fixed pattern. `amount` 0 returns the input unchanged; an alpha channel is kept as it is. / ComfyUI GLSLShader 대신 쓰는 GPU 필름 그레인(torch 연산만, 프레임을 몇 장씩 나눠 처리). 240프레임 1920x1088이 약 12~17초, 추가 RAM은 출력 크기만큼(약 5.5GB). 스튜디오 그레인 셰이더와 같은 노이즈, `animated`(기본 켬)는 프레임마다 다른 그레인.
+
+---
 ## [2.39.0] - 2026-12-16
 
 ### [Added]

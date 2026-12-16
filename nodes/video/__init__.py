@@ -13,3 +13,4 @@ from .h3_onetake_sampler import TJ_H3_OneTakeSampler
 from .ltx25_clip_gguf import TJ_LTX25ClipLoaderGGUF
 from .video_resize import TJ_VideoResize
 from .motion_smooth import TJ_MotionSmooth
+from .film_grain import TJ_FilmGrain

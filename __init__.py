@@ -82,6 +82,7 @@ from .nodes.video import (
     TJ_LTX25ClipLoaderGGUF,
     TJ_VideoResize,
     TJ_MotionSmooth,
+    TJ_FilmGrain,
 )
 
 # ── LLM ───────────────────────────────────────────────────────────────────
@@ -195,6 +196,7 @@ NODE_CLASS_MAPPINGS = {
     "TJ_LTX25ClipLoaderGGUF":   TJ_LTX25ClipLoaderGGUF,
     "TJ_VideoResize":           TJ_VideoResize,
     "TJ_MotionSmooth":          TJ_MotionSmooth,
+    "TJ_FilmGrain":             TJ_FilmGrain,
 
     # LLM
     "TJ_PromptEnhancer":    TJ_PromptEnhancer,
@@ -304,6 +306,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "TJ_LTX25ClipLoaderGGUF":   "LTX25 CLIP GGUF LOADER (TJ)",
     "TJ_VideoResize":           "Video Resize (TJ)",
     "TJ_MotionSmooth":          "Motion Smooth (TJ)",
+    "TJ_FilmGrain":             "Film Grain (TJ)",
 
     # LLM
     "TJ_PromptEnhancer":    "Prompt Enhancer (TJ)",
