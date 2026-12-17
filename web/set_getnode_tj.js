@@ -30,6 +30,7 @@ const AUTO_SET_PROVIDER_TYPES = new Set([
     "TJ_VideoResize",
     "TJ_MotionSmooth",
     "TJ_FilmGrain",
+    "TJ_ImageFolderLoader",
     "TJ_TextEncodeQwenImage21",
     "TJ_H3Reference",
     "TJ_H3ImageToVideo",

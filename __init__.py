@@ -36,6 +36,7 @@ from .nodes.image import (
     TJ_SkinRetouch,
     TJ_MaskColorFill,
     TJ_TextEncodeQwenImage21,
+    TJ_ImageFolderLoader,
 )
 
 # ── Utility ───────────────────────────────────────────────────────────────
@@ -197,6 +198,7 @@ NODE_CLASS_MAPPINGS = {
     "TJ_VideoResize":           TJ_VideoResize,
     "TJ_MotionSmooth":          TJ_MotionSmooth,
     "TJ_FilmGrain":             TJ_FilmGrain,
+    "TJ_ImageFolderLoader":     TJ_ImageFolderLoader,
 
     # LLM
     "TJ_PromptEnhancer":    TJ_PromptEnhancer,
@@ -307,6 +309,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "TJ_VideoResize":           "Video Resize (TJ)",
     "TJ_MotionSmooth":          "Motion Smooth (TJ)",
     "TJ_FilmGrain":             "Film Grain (TJ)",
+    "TJ_ImageFolderLoader":     "Image Folder Loader (TJ)",
 
     # LLM
     "TJ_PromptEnhancer":    "Prompt Enhancer (TJ)",

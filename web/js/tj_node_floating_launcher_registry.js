@@ -57,6 +57,7 @@ export const TJ_LAUNCHER_NODES = [
 
   // Image
   { category: "Image", title: "Multi Image Loader (TJ)", type: "Multi Image Loader (TJ)" },
+  { category: "Image", title: "Image Folder Loader (TJ)", type: "TJ_ImageFolderLoader" },
   { category: "Image", title: "Save Image(Primary-TJ)", type: "Save Image(Primary-TJ)" },
   { category: "Image", title: "Save With Original Names (TJ)", type: "Save With Original Names (TJ)" },
   { category: "Image", title: "RTX Deblur (TJ)", type: "TJ_RTXDeblur" },
