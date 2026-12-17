@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.40.0
+# ✨ TJ_NODE v2.41.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -26,6 +26,14 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 [CHANGELOG.md](CHANGELOG.md) 참고). 자세한 옵션은 하단 섹션 참고.
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
+
+## 🖼 Image Folder Loader (TJ) — 폴더 이미지 순차 실행 — v2.41.0
+
+폴더의 이미지를 이름순(1, 2, 10)으로 하나씩 실행하는 단독 노드입니다. Queue Loop나 인덱스 연결이 필요 없습니다.
+`folder`를 넣고 **Start**를 누르면 이미지마다 워크플로우가 한 번씩 돌고 마지막에서 스스로 멈춥니다. **Stop**으로 중단합니다.
+노드 아래 패널에 이미지 수(`10 images`), 실행 범위, 진행(`3 / 10`)이 표시됩니다.
+Runs the images of a folder one by one in name order — no Queue Loop or index wiring. Type a folder, press **Start**: the
+workflow runs once per image and stops by itself. The panel shows the image count, the range and the progress.
 
 ## 🎞 Film Grain (TJ) — GPU 필름 그레인 — v2.40.0
 
@@ -1703,6 +1711,25 @@ A reimplementation of the principle described on DenoMCP's public page; no code 
 
 - 스튜디오 원 후처리의 Add Grain 셰이더와 같은 노이즈(PCG 해시, quintic 보간, `amount`×0.15)를 torch로 옮긴 것으로, 셰이더 알고리즘의 파이썬 기준 구현과 최대 오차 3e-7입니다.
 - 메모리: 프레임을 몇 장씩 처리하고 결과를 하나의 출력 텐서에 씁니다(추가 RAM ≈ 출력 크기). 기본 설정 1920x1088 240프레임: 서버 기록 17초 / 11.6초, VRAM 약 2GB(하니스 측정).
+
+## ✨ Image Folder Loader (TJ)
+
+**폴더의 이미지를 이름순으로 하나씩 실행 / Run a folder's images one by one, in name order**
+
+| 입력 / Input | 설명 / Description |
+|---|---|
+| `folder` | 이미지 폴더. 상대 경로는 ComfyUI input 폴더 기준 / Image folder; a relative path starts from ComfyUI's input folder |
+| `start_at` | 처음 실행할 이미지 번호(1 = 이름순 첫 번째) / First image to run (1 = first in name order) |
+| `end_at` | 마지막 이미지 번호. 0 = 끝까지 / Last image to run; 0 = to the end |
+| `include_subfolders` | 하위 폴더도 읽기(기본 꺼짐) / Also read sub-folders (default off) |
+| `subfolder_depth` | 몇 단계 아래까지 읽을지, 1~20(1 = 바로 아래 폴더) / How many levels down (1 = the direct sub-folders) |
+
+- **Start / Stop**: Start는 `start_at`부터 `end_at`까지 이미지마다 한 번씩 실행하고 끝에서 자동 정지합니다. 오류나 취소가 나면 멈춥니다. / Start runs the workflow once per image and stops at the end; an error or a cancel also stops it.
+- **패널 / Panel**: 폴더의 이미지 수, `range a - b`, 진행 막대와 `N / M`, 현재 파일 이름. / Image count, range, progress bar and the current file name.
+- **정렬 / Order**: 숫자는 숫자로 정렬(`img2` < `img10`). 하위 폴더 이미지는 폴더별로 묶임. / Numbers sort as numbers; sub-folder images stay together.
+- **출력 / Outputs**: `image`(원래 크기, EXIF 회전 반영), `mask`(투명 부분 = 1), `filename`(확장자 없음), `current_index`, `total_count`(실행할 장수). / `image` at its own size, `mask` (1 where transparent), `filename` without extension, `current_index`, `total_count` (images to run).
+- 지원 형식 / Formats: png, jpg, jpeg, webp, bmp, tif, tiff.
+- Wireless Set/Get(`get_name`, `auto_set`, `setnode_name`) 지원.
 
 ## ✨ Video Grid Comparer (TJ)
 

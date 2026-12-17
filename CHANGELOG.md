@@ -6,6 +6,13 @@
 ## [Unreleased]
 
 ---
+## [2.41.0] - 2026-12-17
+
+### [Added]
+- Image Folder Loader (TJ): runs the images of a folder one by one in name order (1, 2, 10). Set `folder`, optionally `start_at` / `end_at` (0 = to the last image), press **Start**: the workflow runs once per image and stops by itself at the end; **Stop** ends it. Shows the image count on the node. `include_subfolders` (default off) also reads sub-folders, `subfolder_depth` (1-20, default 1 = the direct sub-folders) sets how many levels down. Outputs `image`, `mask`, `filename`, `current_index`, `total_count`; each image keeps its own size.
+- Image Folder Loader (TJ): 폴더의 이미지를 이름순으로 하나씩 실행. `folder`, `start_at`/`end_at`(0=끝까지) 설정 후 Start 를 누르면 이미지마다 한 번씩 돌고 끝에서 자동 정지, Stop 으로 중단. 노드에 이미지 수 표시. `include_subfolders`(기본 꺼짐)로 하위 폴더 포함, `subfolder_depth`(1~20, 기본 1)로 내려갈 단계 수 설정.
+
+---
 ## [2.40.0] - 2026-12-17
 
 ### [Added]
