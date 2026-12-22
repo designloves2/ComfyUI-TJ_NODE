@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.41.0
+# ✨ TJ_NODE v2.42.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -26,6 +26,16 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 [CHANGELOG.md](CHANGELOG.md) 참고). 자세한 옵션은 하단 섹션 참고.
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
+
+## 🧠 LLM (TJ) 생각 끄기 · 샘플링 옵션 — v2.42.0
+
+GGUF 모델이 이제 기본으로 생각 없이 바로 답합니다(`disable_thinking`, 예전 워크플로우 포함). 생각을 쓰려면 끄고, `reasoning_budget`으로 길이를 제한할 수 있습니다.
+`repeat_penalty`, `present_penalty`, `top_p`, `top_k`도 조절할 수 있습니다.
+
+GGUF models now answer without thinking by default (`disable_thinking`, also in older workflows); turn it off to let them think, with `reasoning_budget` as the limit.
+`repeat_penalty`, `present_penalty`, `top_p` and `top_k` are adjustable too.
+
+---
 
 ## 🖼 Image Folder Loader (TJ) — 폴더 이미지 순차 실행 — v2.41.0
 
@@ -1351,6 +1361,9 @@ Connect `images` and the next slot appears. Each image is sent at its own aspect
 
 * 입력: `backend`, `prompt`(링크 가능), `system_preset`/`system_prompt`, `images`(선택, 배치 전체 전송), `clip`(TextGenerate),
   `max_tokens`, `temperature`, `seed`, `strip_thinking`, `cache_same_input`(기본 꺼짐: 매번 호출)
+* **GGUF 전용**: `disable_thinking`(기본 켜짐: 생각 없이 바로 답함, 생각 스위치가 있는 모델만), `reasoning_budget`(생각 토큰 한도, -1 = 제한 없음),
+  `repeat_penalty`(1.0 = 끔), `present_penalty`(0 = 끔), `top_p`, `top_k`
+  GGUF only: `disable_thinking` (on by default), `reasoning_budget`, `repeat_penalty`, `present_penalty`, `top_p`, `top_k`.
 * 출력: `text`, `info`(백엔드 · 모델 · 시간 · 토큰)
 * **`n_ctx`(GGUF)**: 최소값입니다. 프롬프트·이미지·`max_tokens`가 더 크면 4096 단위로 자동으로 늘리고 콘솔에 `[TJ_LLM] n_ctx ... (auto)`를 남깁니다.
   커질수록 VRAM을 더 씁니다.

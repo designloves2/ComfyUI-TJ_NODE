@@ -6,6 +6,19 @@
 ## [Unreleased]
 
 ---
+## [2.42.0] - 2026-12-23
+
+### [Added]
+- LLM (TJ), GGUF backend: `disable_thinking` (default **on**), `reasoning_budget` (-1 = no limit), `repeat_penalty`, `present_penalty`, `top_p`, `top_k`. The other defaults are what llama.cpp already used. / GGUF 백엔드에 생각 끄기(기본 켜짐), 생각 토큰 한도, 반복·등장 억제, top_p, top_k 추가. 나머지 기본값은 기존 동작과 같음.
+
+### [Changed]
+- LLM (TJ), GGUF: models with a thinking switch no longer think by default, also in workflows saved before this version. Turn `disable_thinking` off to get the old behavior. / 생각 스위치가 있는 모델은 이제 기본으로 생각하지 않음(예전 워크플로우 포함). 예전처럼 쓰려면 `disable_thinking`을 끄면 됨.
+
+### [Fixed]
+- LLM (TJ), GGUF: `strip_thinking` left the thinking text of Qwen4 in the answer, because its `</think>` is a control token that is not printed. / Qwen4의 생각 문장이 답에 남던 문제 수정.
+- LLM (TJ): in workflows saved without named widget values, the last empty value could land in a newer input. / 위젯 이름이 저장되지 않은 예전 워크플로우에서 빈 값이 새 입력에 들어갈 수 있던 문제 수정.
+
+---
 ## [2.41.0] - 2026-12-17
 
 ### [Added]
