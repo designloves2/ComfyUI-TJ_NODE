@@ -289,7 +289,10 @@ function placeBeforeApiBase(node) {
     node.configure = function (info) {
         if (Array.isArray(info?.widgets_values)) {
             const saved = new Map(inputOrder.map((n, i) => [n, info.widgets_values[i]]));
-            const values = this.widgets.filter((w) => w.serialize !== false).map((w) => (saved.get(w.name) ?? w.value));
+            // files saved before newer inputs existed end with the empty value of the connection panel, which
+            // then sits in the place of a newer input: a switch, number or list cannot be "", so keep its default
+            const fits = (w, v) => v != null && (v !== "" || (typeof w.value === "string" && !w.options?.values));
+            const values = this.widgets.filter((w) => w.serialize !== false).map((w) => (fits(w, saved.get(w.name)) ? saved.get(w.name) : w.value));
             info = { ...info, widgets_values: values };
         }
         return configure.call(this, info);

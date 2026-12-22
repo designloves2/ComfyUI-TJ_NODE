@@ -11,7 +11,8 @@ const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 
 // which widgets each backend uses (everything else - prompt, presets, tokens... - is always shown)
 const BACKEND_WIDGETS = {
-    "GGUF / llama.cpp": ["gguf_model", "mmproj_file", "chat_handler", "n_gpu_layers", "n_ctx", "max_image_px"],
+    "GGUF / llama.cpp": ["gguf_model", "mmproj_file", "chat_handler", "n_gpu_layers", "n_ctx", "max_image_px",
+        "disable_thinking", "reasoning_budget", "repeat_penalty", "present_penalty", "top_p", "top_k"],
     "ComfyUI TextGenerate": ["text_encoder_name", "clip_loader_type", "mtp", "max_image_px"],
     "Open Router": ["model", "max_image_px"],
     "Connect Custom": ["api_base", "model", "context", "max_image_px"],

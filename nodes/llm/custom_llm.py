@@ -9,6 +9,7 @@
 
 import asyncio
 import base64
+import inspect
 import ipaddress
 import json
 import os
@@ -420,13 +421,69 @@ def _is_context_error(error):
     return "n_ctx" in text or "context window" in text
 
 
+def _generation_prompt(llm, enable_thinking=None):
+    """What the model's own chat template writes to open the answer ("" when the GGUF has no usable template)."""
+    from llama_cpp.llama_chat_format import Jinja2ChatFormatter
+    template = (llm.metadata or {}).get("tokenizer.chat_template")
+    if not template:
+        return ""
+    kwargs = {} if enable_thinking is None else {"enable_thinking": enable_thinking}
+    messages = [{"role": "user", "content": "x"}]
+    try:
+        with_opening, without = (Jinja2ChatFormatter(template=template, eos_token="", bos_token="", add_generation_prompt=flag)(messages=messages, **kwargs).prompt
+                                 for flag in (True, False))
+    except Exception as error:
+        print(f"[TJ_LLM] could not read the model's chat template: {error}")
+        return ""
+    return with_opening[len(without):] if with_opening.startswith(without) else ""
+
+
+def _turn_thinking_off(llm, handler):
+    """Uses the enable_thinking switch of the model's own chat template."""
+    opening = _generation_prompt(llm, False)
+    if not opening or opening == _generation_prompt(llm, True):
+        print("[TJ_LLM] disable_thinking: this model's chat template has no thinking switch, ignored")
+        return
+    if handler is not None:
+        # vision handlers bring their own template without the switch: add the closed thinking block after its assistant header
+        block = opening.split("\n", 1)[1] if "\n" in opening else ""
+        if block:
+            handler.CHAT_FORMAT = handler.CHAT_FORMAT + "{{ " + json.dumps(block) + " }}"
+            if hasattr(handler, "_change_chat_template"):   # llama-cpp-python 0.4+ compiles the template beforehand
+                handler._change_chat_template(handler.CHAT_FORMAT)
+        return
+    from llama_cpp.llama_chat_format import Jinja2ChatFormatter, chat_formatter_to_chat_completion_handler
+    eos, bos = llm.token_eos(), llm.token_bos()
+    formatter = Jinja2ChatFormatter(template=llm.metadata["tokenizer.chat_template"],
+                                    eos_token=llm._model.token_get_text(eos) if eos != -1 else "",
+                                    bos_token=llm._model.token_get_text(bos) if bos != -1 else "",
+                                    stop_token_ids=[eos] if eos != -1 else None)
+    llm.chat_handler = chat_formatter_to_chat_completion_handler(lambda **kw: formatter(**kw, enable_thinking=False))
+
+
+def _mark_thinking_end(llm, text):
+    """Some GGUFs (Qwen4) store </think> as a control token, which llama.cpp does not print: the thinking
+    then runs straight into the answer. Puts the tag back so strip_thinking can find it."""
+    end = llm.tokenize(b"</think>", add_bos=False, special=True)
+    if "</think>" in text or len(end) != 1 or llm.detokenize(end):
+        return text
+    ids = [int(i) for i in llm.input_ids[:llm.n_tokens]]
+    if end[0] not in ids:
+        return text
+    last = len(ids) - 1 - ids[::-1].index(end[0])
+    answer = llm.detokenize(ids[last + 1:]).decode("utf-8", errors="ignore").strip()
+    start = text.rfind(answer[:80]) if answer else -1   # the last token may be missing from the context
+    return text if start < 0 else text[:start] + "</think>\n" + text[start:]
+
+
 class LLMSession:
     """One backend configured from the model_inputs() values. A GGUF model stays loaded across
     generate() calls (Scene Maker asks several times) until close()."""
 
     def __init__(self, backend, clip=None, gguf_model="", mmproj_file=MMPROJ_NONE, chat_handler="Auto-detect", n_gpu_layers=-1,
                  n_ctx=4096, text_encoder_name="", clip_loader_type="Auto", api_base="", model="", context=0, max_image_px=1024,
-                 temperature=0.7, strip_thinking=True, mtp=True):
+                 temperature=0.7, strip_thinking=True, mtp=True, disable_thinking=False, reasoning_budget=-1,
+                 repeat_penalty=1.0, present_penalty=0.0, top_p=0.95, top_k=40):
         if backend not in BACKENDS:
             raise ValueError(f"unknown backend: {backend}")
         self.backend, self.clip = backend, clip
@@ -435,6 +492,9 @@ class LLMSession:
         self.text_encoder_name, self.clip_loader_type = text_encoder_name, clip_loader_type
         self.api_base, self.model, self.context, self.max_image_px = api_base, model, context, max_image_px
         self.temperature, self.strip_thinking, self.mtp = temperature, strip_thinking, mtp
+        self.disable_thinking, self.reasoning_budget = disable_thinking, int(reasoning_budget)   # GGUF only, like the sampling values
+        self.sampling = {"repeat_penalty": float(repeat_penalty), "present_penalty": float(present_penalty),
+                         "top_p": float(top_p), "top_k": int(top_k)}
         self.label = {"GGUF / llama.cpp": gguf_model, "ComfyUI TextGenerate": text_encoder_name}.get(backend, model.strip())
         self._llm = self._handler = None
         self._vision = False
@@ -460,6 +520,24 @@ class LLMSession:
         _free_comfy_vram()
         self._llm = Llama(model_path=model_path, n_gpu_layers=int(self.n_gpu_layers), verbose=False, n_ctx=int(self.n_ctx), seed=int(seed), **kwargs)
         self._vision = vision
+        if self.disable_thinking:
+            _turn_thinking_off(self._llm, self._handler)
+
+    def _sampling_args(self):
+        """Sampling values for create_chat_completion, under the names the installed llama-cpp-python knows."""
+        known = inspect.signature(self._llm.create_chat_completion).parameters
+        args = dict(self.sampling)
+        if "present_penalty" not in known:
+            args["presence_penalty"] = args.pop("present_penalty")
+        if self.reasoning_budget >= 0 and not self.disable_thinking:
+            if "reasoning_budget" not in known:
+                print("[TJ_LLM] reasoning_budget needs a newer llama-cpp-python, ignored")
+                return args
+            gemma = "<|channel>" in (self._llm.metadata or {}).get("tokenizer.chat_template", "")
+            start, end = ("<|channel>thought", "<channel|>") if gemma else ("<think>", "</think>")
+            opened = self._handler is None and _generation_prompt(self._llm).rstrip().endswith(start)
+            args.update(reasoning_budget=self.reasoning_budget, reasoning_start=start, reasoning_end=end, reasoning_start_in_prompt=opened)
+        return args
 
     def _gguf(self, system, prompt, images, max_tokens, seed, progress):
         """n_ctx is the minimum: it grows when the input needs more, and once more if llama.cpp still says it is full."""
@@ -492,7 +570,7 @@ class LLMSession:
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
         pieces, finish = [], "stop"
         stream = self._llm.create_chat_completion(messages=messages, max_tokens=int(max_tokens), temperature=float(self.temperature),
-                                                  seed=int(seed), stream=True)
+                                                  seed=int(seed), stream=True, **self._sampling_args())
         try:
             for chunk in stream:
                 comfy.model_management.throw_exception_if_processing_interrupted()  # Interrupt stops the generation
@@ -506,7 +584,10 @@ class LLMSession:
             stream.close()
         # llama.cpp streams one chunk per token; n_tokens is prompt + generated tokens held in the context
         progress.in_tokens = max(0, self._llm.n_tokens - len(pieces))
-        return "".join(pieces).strip(), finish
+        text = "".join(pieces)
+        if not self.disable_thinking:
+            text = _mark_thinking_end(self._llm, text)
+        return text.strip(), finish
 
     def generate(self, prompt, system="", images=None, max_tokens=2000, seed=0, call_id=""):
         """Returns (text, usage); sends tj_llm_progress events while it runs.
@@ -601,6 +682,17 @@ class TJ_CustomLLM:
                                 "tooltip": "Only used when images are connected: appends that image-analysis instruction to the system prompt."}),
                 "camera_info": ("*", {"tooltip": "Link camera_prompt of Camera Control (TJ). It is added after the prompt "
                                                  "and sent as one user message."}),
+                # GGUF / llama.cpp only; thinking is off by default, the other defaults are what llama.cpp used before these inputs existed
+                "disable_thinking": ("BOOLEAN", {"default": True,
+                                     "tooltip": "GGUF: the model answers without a thinking phase (faster). Needs a model whose chat template has a thinking switch, such as Qwen3.5, Qwen4 or Gemma 4."}),
+                "reasoning_budget": ("INT", {"default": -1, "min": -1, "max": 32768,
+                                     "tooltip": "GGUF: most tokens the model may spend on thinking before it must answer. -1 = no limit. Not used when disable_thinking is on."}),
+                "repeat_penalty": ("FLOAT", {"default": 1.0, "min": 0.5, "max": 2.0, "step": 0.01,
+                                   "tooltip": "GGUF: above 1.0 discourages repeating recent words. 1.0 = off; try 1.05 to 1.1 when a model loops."}),
+                "present_penalty": ("FLOAT", {"default": 0.0, "min": -2.0, "max": 2.0, "step": 0.05,
+                                    "tooltip": "GGUF: above 0 discourages any word already used. 0 = off."}),
+                "top_p": ("FLOAT", {"default": 0.95, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "GGUF: nucleus sampling. 1.0 = off."}),
+                "top_k": ("INT", {"default": 40, "min": 0, "max": 1000, "tooltip": "GGUF: pick from the K most likely tokens. 0 = off."}),
             },
         }
 
@@ -621,7 +713,8 @@ class TJ_CustomLLM:
             gguf_model="", mmproj_file=MMPROJ_NONE, chat_handler="Auto-detect", n_gpu_layers=-1, n_ctx=4096,
             text_encoder_name="", clip_loader_type="Auto", api_base="", model="", context=0, max_image_px=1024,
             max_tokens=2000, temperature=0.7, seed=0, strip_thinking=True, mtp=True, model_format=NO_CHOICE,
-            aesthetic="", vision_task=NO_CHOICE, camera_info="", **kw):
+            aesthetic="", vision_task=NO_CHOICE, camera_info="", disable_thinking=True, reasoning_budget=-1,
+            repeat_penalty=1.0, present_penalty=0.0, top_p=0.95, top_k=40, **kw):
         prompt = join_camera_info(prompt, camera_info)
         slots = [images] + [kw.get(f"image_{i}") for i in range(2, MAX_IMAGE_SLOTS + 1)]
         frames = [frame for batch in slots if batch is not None for frame in batch]   # slot order = <Picture N>
@@ -629,7 +722,8 @@ class TJ_CustomLLM:
                                 bool(frames))
         started = time.time()
         session = LLMSession(backend, clip, gguf_model, mmproj_file, chat_handler, n_gpu_layers, n_ctx, text_encoder_name,
-                             clip_loader_type, api_base, model, context, max_image_px, temperature, strip_thinking, mtp)
+                             clip_loader_type, api_base, model, context, max_image_px, temperature, strip_thinking, mtp,
+                             disable_thinking, reasoning_budget, repeat_penalty, present_penalty, top_p, top_k)
         try:
             text, usage = session.generate(prompt, system, frames, max_tokens, seed)
         finally:
