@@ -98,6 +98,7 @@ from .nodes.llm import (
     TJ_LLMContentQualityController,
     TJ_TQDScoreEstimate,
     TJ_CustomLLM,
+    TJ_LLMChat,
 )
 
 # ── LoRA ──────────────────────────────────────────────────────────────────
@@ -211,6 +212,7 @@ NODE_CLASS_MAPPINGS = {
     "TJ_LLMContentQualityController": TJ_LLMContentQualityController,
     "TJ_TQDScoreEstimate":  TJ_TQDScoreEstimate,
     "TJ_CustomLLM":         TJ_CustomLLM,
+    "TJ_LLMChat":           TJ_LLMChat,
 
     # LoRA
     "Krea2LoRAAnalyzer":  Krea2LoRAAnalyzer,
@@ -322,6 +324,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "TJ_LLMContentQualityController": "LLM Content Quality Controller (TJ)",
     "TJ_TQDScoreEstimate":  "TQD Score Estimate (TJ)",
     "TJ_CustomLLM":         "LLM (TJ)",
+    "TJ_LLMChat":           "LLM Chat (TJ)",
 
     # LoRA
     "Krea2LoRAAnalyzer":  "Krea2 LoRA Analyzer (TJ)",

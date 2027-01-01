@@ -13,6 +13,7 @@ import inspect
 import ipaddress
 import json
 import os
+import queue
 import socket
 import threading
 import time
@@ -42,6 +43,7 @@ from ._llm_utils import (
     _strip_thinking_tags, _text_encoder_ggufs, _text_encoder_mmproj_options, _text_encoder_model_options,
     tensor_to_data_uri, MODEL_FORMAT_COMPLETE, MODEL_FORMAT_JSON_FIELD, extract_json_field,
 )
+from .llm_chat import chat_of
 from .image_to_prompt import VISION_TASK_INSTRUCTIONS, VISION_TASK_OPTIONS, TJ_ImageToPrompt
 
 _KEYS = {}  # normalised api base -> key (cache; persisted in customLLM/.env)
@@ -136,7 +138,8 @@ def _key_for(base):
     return key
 
 
-def _request(base, path, payload=None, timeout=60):
+def _open(base, path, payload=None, timeout=60):
+    """The server's response to read from; every refusal is a RuntimeError with the server's own words."""
     key = _key_for(base)
     headers = {"Content-Type": "application/json"}
     if key:
@@ -144,8 +147,7 @@ def _request(base, path, payload=None, timeout=60):
     req = urllib.request.Request(base + path, headers=headers, method="GET" if payload is None else "POST",
                                  data=None if payload is None else json.dumps(payload).encode("utf-8"))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as exc:
         detail = ""
         try:
@@ -165,6 +167,84 @@ def _request(base, path, payload=None, timeout=60):
         raise RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}{hint}")
     except urllib.error.URLError as exc:
         raise RuntimeError(f"cannot reach {base}: {exc.reason}")
+
+
+def _request(base, path, payload=None, timeout=60):
+    with _open(base, path, payload, timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _stream_chat(base, payload, progress, timeout=600):
+    """_request(base, "/chat/completions") with the answer arriving piece by piece (to progress); Interrupt ends it at any time.
+    Returns the same kind of reply."""
+    lines, state = queue.Queue(), {"stop": False}
+
+    def read():
+        try:
+            asked = {**payload, "stream": True}
+            try:
+                resp = _open(base, "/chat/completions", {**asked, "stream_options": {"include_usage": True}}, timeout)
+            except RuntimeError as exc:
+                if state["stop"] or not str(exc).startswith(("HTTP 400", "HTTP 422")):
+                    raise
+                resp = _open(base, "/chat/completions", asked, timeout)     # a server that does not know stream_options
+            with resp:
+                state["resp"] = resp
+                for line in resp:
+                    if state["stop"]:
+                        return
+                    lines.put(line)
+        except Exception as exc:
+            state["error"] = exc
+        finally:
+            lines.put(None)
+
+    text, plain, usage, finish, thinking = [], [], {}, "stop", False
+    threading.Thread(target=read, name="tj-llm-stream", daemon=True).start()
+    try:
+        while True:
+            comfy.model_management.throw_exception_if_processing_interrupted()
+            try:
+                line = lines.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if line is None:
+                break
+            line = line.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                if line and not line.startswith((":", "event:", "id:", "retry:")):
+                    plain.append(line)                  # a server that answers in one piece all the same
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            chunk = json.loads(data)
+            if chunk.get("error"):
+                return chunk
+            usage = chunk.get("usage") or usage
+            choice = (chunk.get("choices") or [{}])[0]
+            finish = choice.get("finish_reason") or finish
+            delta = choice.get("delta") or {}
+            thought = delta.get("reasoning_content") or delta.get("reasoning")
+            if isinstance(thought, str) and thought:
+                progress.add(thought if thinking else "<think>" + thought)
+                thinking = True
+            piece = delta.get("content")
+            if piece:
+                progress.add("</think>" + piece if thinking else piece)
+                thinking = False
+                text.append(piece)
+    finally:
+        state["stop"] = True
+        try:                                            # wakes the reader, and tells the server to stop writing
+            state["resp"].fp.raw._sock.shutdown(socket.SHUT_RDWR)
+        except (KeyError, AttributeError, OSError):
+            pass
+    if "error" in state:
+        raise state["error"]
+    if plain and not text:
+        return json.loads("".join(plain))
+    return {"choices": [{"message": {"content": "".join(text)}, "finish_reason": finish}], "usage": usage}
 
 
 MAX_IMAGE_SLOTS = 16   # images + image_2 .. image_16 (web/custom_llm_tj.js shows them one by one)
@@ -405,8 +485,9 @@ def _effort_requests(backend, effort):
 
 
 def _http_chat(backend, api_base, model, system, prompt, images, context, max_tokens, temperature, max_image_px, effort=EFFORT_DEFAULT,
-               thinking_room=False):
+               thinking_room=False, history=(), stream_to=None):
     """Open Router / Connect Custom: OpenAI-style Chat Completions. Returns (text, usage, finish_reason).
+    history: earlier messages of the conversation; stream_to: a _Progress that gets the answer while it is written.
     thinking_room: a chosen thinking level gets tokens of its own, for callers whose small max_tokens the user cannot raise."""
     base = _base(OPENROUTER_BASE if backend == "Open Router" else api_base)
     if not model.strip():
@@ -414,7 +495,7 @@ def _http_chat(backend, api_base, model, system, prompt, images, context, max_to
     content = prompt
     if images:
         content = _reference_media_content(system, prompt, images, lambda i: _image_part(images[i], max_image_px))
-    messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
+    messages = ([{"role": "system", "content": system}] if system else []) + list(history) + [{"role": "user", "content": content}]
     def within(tokens):
         return max(256, min(tokens, int(context) // 2)) if int(context) > 0 else tokens
 
@@ -427,7 +508,8 @@ def _http_chat(backend, api_base, model, system, prompt, images, context, max_to
     with local_llm_idle.using(base):
         for i, extra in enumerate(tries):
             try:
-                reply = _request(base, "/chat/completions", {**payload, **extra}, timeout=600)
+                asked = {**payload, **extra}
+                reply = _stream_chat(base, asked, stream_to) if stream_to else _request(base, "/chat/completions", asked, timeout=600)
                 break
             except RuntimeError as exc:
                 if i + 1 == len(tries) or not str(exc).startswith(("HTTP 400", "HTTP 422")):
@@ -573,6 +655,7 @@ class LLMSession:
         self._vision = False
         self.unload_after_call = False  # callers that ask several times in one node run (Scene Maker)
         self.thinking_room = False      # callers with small fixed token limits (Scene Maker)
+        self.stream = False             # Open Router / Connect Custom: show the answer while it is written (LLM Chat); GGUF always does
 
     def _load_gguf(self, vision, seed):
         from llama_cpp import Llama
@@ -613,15 +696,15 @@ class LLMSession:
             args.update(reasoning_budget=self.reasoning_budget, reasoning_start=start, reasoning_end=end, reasoning_start_in_prompt=opened)
         return args
 
-    def _gguf(self, system, prompt, images, max_tokens, seed, progress):
+    def _gguf(self, system, prompt, images, max_tokens, seed, progress, history=()):
         """n_ctx is the minimum: it grows when the input needs more, and once more if llama.cpp still says it is full."""
-        needed = _needed_n_ctx(system, prompt, images, max_tokens, self.max_image_px)
+        needed = _needed_n_ctx(system, "".join(m["content"] for m in history) + prompt, images, max_tokens, self.max_image_px)
         if needed > int(self.n_ctx):
             print(f"[TJ_LLM] n_ctx {self.n_ctx} -> {needed} (auto, to fit the input and the answer)")
             self.close()
             self.n_ctx = needed
         try:
-            return self._gguf_once(system, prompt, images, max_tokens, seed, progress)
+            return self._gguf_once(system, prompt, images, max_tokens, seed, progress, history)
         except (RuntimeError, ValueError) as error:
             if not _is_context_error(error) or progress.out_tokens or int(self.n_ctx) >= 131072:
                 raise
@@ -629,9 +712,9 @@ class LLMSession:
             print(f"[TJ_LLM] context full, retrying with n_ctx {self.n_ctx} -> {bigger}")
             self.close()
             self.n_ctx = bigger
-            return self._gguf_once(system, prompt, images, max_tokens, seed, progress)
+            return self._gguf_once(system, prompt, images, max_tokens, seed, progress, history)
 
-    def _gguf_once(self, system, prompt, images, max_tokens, seed, progress):
+    def _gguf_once(self, system, prompt, images, max_tokens, seed, progress, history=()):
         vision = bool(images)
         if self._llm is not None and vision and not self._vision:
             self.close()
@@ -641,7 +724,7 @@ class LLMSession:
         if vision:
             content = _reference_media_content(system, prompt, images,
                                                lambda i: {"type": "image_url", "image_url": {"url": tensor_to_data_uri(_fit_frame(images[i], self.max_image_px))}})
-        messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
+        messages = ([{"role": "system", "content": system}] if system else []) + list(history) + [{"role": "user", "content": content}]
         pieces, finish = [], "stop"
         stream = self._llm.create_chat_completion(messages=messages, max_tokens=int(max_tokens), temperature=float(self.temperature),
                                                   seed=int(seed), stream=True, **self._sampling_args())
@@ -663,8 +746,9 @@ class LLMSession:
             text = _mark_thinking_end(self._llm, text)
         return text.strip(), finish
 
-    def generate(self, prompt, system="", images=None, max_tokens=2000, seed=0, call_id=""):
+    def generate(self, prompt, system="", images=None, max_tokens=2000, seed=0, call_id="", history=()):
         """Returns (text, usage); sends tj_llm_progress events while it runs.
+        history: the conversation before prompt, [{"role": "user" | "assistant", "content": text}, ...], user first and in turns.
         images: a [B, H, W, C] batch or a list of [H, W, C] frames of any sizes."""
         images = list(images) if images is not None else []
         progress = _Progress(self.backend, self.label, call_id)
@@ -672,12 +756,15 @@ class LLMSession:
         usage, finish = {}, "stop"
         try:
             if self.backend == "GGUF / llama.cpp":
-                text, finish = self._gguf(system, prompt, images, max_tokens, seed, progress)
+                text, finish = self._gguf(system, prompt, images, max_tokens, seed, progress, history)
             elif self.backend == "ComfyUI TextGenerate":
                 if self.clip is None:
                     if _is_bad_choice(self.text_encoder_name):
                         raise FileNotFoundError("No text-encoder model found in models/text_encoders. This backend needs a local model: put one there, or switch the backend to Open Router / Connect Custom (no local model needed).")
                     self.clip = _load_clip_from_text_encoder(self.text_encoder_name, self.clip_loader_type)
+                if history:                                       # TextGenerate takes one text, not messages
+                    talk = "\n\n".join(("User: " if m["role"] == "user" else "Assistant: ") + m["content"] for m in history)
+                    prompt = f"Our conversation so far:\n\n{talk}\n\nAnswer my next message, without a name in front of it:\n\n{prompt}"
                 full_prompt = f"{system}\n\n{prompt}" if system else prompt
                 batch = _padded_batch([_fit_frame(f, self.max_image_px) for f in images]) if images else None
                 try:
@@ -694,7 +781,7 @@ class LLMSession:
                     comfy.model_management.soft_empty_cache()
             else:
                 text, usage, finish = _http_chat(self.backend, self.api_base, self.model, system, prompt, images, self.context, max_tokens, self.temperature, self.max_image_px,
-                                                 self.reasoning_effort, self.thinking_room)
+                                                 self.reasoning_effort, self.thinking_room, history, progress if self.stream else None)
             usage = progress.finish(text, finish, usage)
         except Exception as exc:
             progress.fail(exc)
@@ -780,6 +867,7 @@ class TJ_CustomLLM:
                 "top_k": ("INT", {"default": 40, "min": 0, "max": 1000, "tooltip": "GGUF: pick from the K most likely tokens. 0 = off."}),
                 "reasoning_effort": REASONING_EFFORT_INPUT,
             },
+            "hidden": {"dynprompt": "DYNPROMPT", "unique_id": "UNIQUE_ID"},      # to find a connected LLM Chat (TJ)
         }
 
     RETURN_TYPES = ("STRING", "STRING")
@@ -800,18 +888,29 @@ class TJ_CustomLLM:
             text_encoder_name="", clip_loader_type="Auto", api_base="", model="", context=0, max_image_px=1024,
             max_tokens=2000, temperature=0.7, seed=0, strip_thinking=True, mtp=True, model_format=NO_CHOICE,
             aesthetic="", vision_task=NO_CHOICE, camera_info="", disable_thinking=True, reasoning_budget=-1,
-            repeat_penalty=1.0, present_penalty=0.0, top_p=0.95, top_k=40, reasoning_effort=EFFORT_DEFAULT, **kw):
-        prompt = join_camera_info(prompt, camera_info)
+            repeat_penalty=1.0, present_penalty=0.0, top_p=0.95, top_k=40, reasoning_effort=EFFORT_DEFAULT,
+            dynprompt=None, unique_id=None, **kw):
+        talk = chat_of(dynprompt, unique_id)
+        if talk and talk.answered is not None:
+            return (talk.answered, "")                          # a run of the whole workflow: nothing new was said
+        prompt = join_camera_info(talk.prompt if talk else prompt, camera_info)
         slots = [images] + [kw.get(f"image_{i}") for i in range(2, MAX_IMAGE_SLOTS + 1)]
         frames = [frame for batch in slots if batch is not None for frame in batch]   # slot order = <Picture N>
         system = compose_system(system_prompt.strip() or _preset_text(system_preset), model_format, aesthetic, vision_task,
                                 bool(frames))
         started = time.time()
+        if talk:
+            talk.tell("start")
         session = LLMSession(backend, clip, gguf_model, mmproj_file, chat_handler, n_gpu_layers, n_ctx, text_encoder_name,
                              clip_loader_type, api_base, model, context, max_image_px, temperature, strip_thinking, mtp,
                              disable_thinking, reasoning_budget, repeat_penalty, present_penalty, top_p, top_k, reasoning_effort)
+        session.stream = talk is not None
         try:
-            text, usage = session.generate(prompt, system, frames, max_tokens, seed)
+            text, usage = session.generate(prompt, system, frames, max_tokens, seed, talk.id if talk else "", talk.history if talk else ())
+        except BaseException as exc:
+            if talk:
+                talk.failed(exc)
+            raise
         finally:
             session.close()
         if model_format in MODEL_FORMAT_JSON_FIELD:
@@ -819,6 +918,8 @@ class TJ_CustomLLM:
         info = f"{backend} · {session.label} · {int((time.time() - started) * 1000)} ms"
         if usage.get("total_tokens"):
             info += f" · {usage.get('prompt_tokens', '?')} in / {usage.get('completion_tokens', '?')} out tokens"
+        if talk:
+            talk.done(text, info, len(frames), usage.get("finish_reason") == "length")
         return (text, info)
 
 

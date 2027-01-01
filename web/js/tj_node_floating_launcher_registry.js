@@ -127,6 +127,7 @@ export const TJ_LAUNCHER_NODES = [
   { category: "LLM", title: "LLM Content Quality Controller (TJ)", type: "LLM Content Quality Controller (TJ)" },
   { category: "LLM", title: "TQD Score Estimate (TJ)", type: "TQD Score Estimate (TJ)" },
   { category: "LLM", title: "LLM (TJ)", type: "TJ_CustomLLM" },
+  { category: "LLM", title: "LLM Chat (TJ)", type: "TJ_LLMChat" },
 
   // LoRA
   { category: "LoRA", title: "Krea2 LoRA Analyzer (TJ)", type: "Krea2 LoRA Analyzer (TJ)" },

@@ -350,6 +350,7 @@ class LocalLLMIdle:
         self.state_lock = threading.Lock()
         self.inside = threading.local()           # .name: the server this thread's using() is for
         self.coming = 0                # jobs that want the GPU now: loading again gives way to them
+        self.chatting = False          # the running job is only a chat message: its server keeps its model for the next one
         self.used = time.monotonic()
         self.watcher = None
         self.told = {}                 # the last trouble shown per server, so a long queue does not repeat it
@@ -437,8 +438,14 @@ class LocalLLMIdle:
             if there or not clean_url(cfg["urls"].get(name)):
                 self._free_one(name, cfg, cancelled, remember)
 
-    def before_job(self, cancelled=lambda: False):
+    def _name_of(self, cfg, url):
+        base = clean_url(url)
+        return next((n for n in self.servers if base and clean_url(cfg["urls"].get(n)) == base), None) if cfg["enabled"] else None
+
+    def before_job(self, cancelled=lambda: False, chat_url=None):
+        """chat_url: where the job sends a chat message, when it does nothing else. ComfyUI then needs no VRAM."""
         cfg = self.settings()
+        self.chatting = bool(chat_url) and (chat_url == OPEN_ROUTER or self._name_of(cfg, chat_url) is not None)
         if not cfg["enabled"]:
             return
         self.coming += 1
@@ -447,7 +454,8 @@ class LocalLLMIdle:
                 self._say("loading", self.now["server"], queue=True)
             with self.lock:
                 self.used = time.monotonic()
-                self._free(cfg, cancelled)
+                if not self.chatting:
+                    self._free(cfg, cancelled)
                 self._settle()
         finally:
             self.coming -= 1
@@ -459,7 +467,7 @@ class LocalLLMIdle:
         """Around a node's own call to one of the servers: ComfyUI's models leave, the server answers, its model leaves again.
         Around several calls it does so once: the calls inside find the model there and leave it there."""
         cfg, base = self.settings(), clean_url(url)
-        name = next((n for n in self.servers if base and clean_url(cfg["urls"].get(n)) == base), None) if cfg["enabled"] else None
+        name = self._name_of(cfg, url)
         if name is None:
             yield
             return
@@ -479,7 +487,11 @@ class LocalLLMIdle:
             yield
         finally:
             self.inside.name = outer
-            if outer != name:
+            if outer != name and self.chatting:
+                if name == "basalt" and (self.servers[name].health(base) or {}).get("loaded"):
+                    self._hold(name, None)        # it is back already
+                self._say("loaded", name)
+            elif outer != name:
                 with self.lock:                   # Basalt is unloaded again; a model the others loaded just for this is not kept
                     self._free(cfg, remember=name == "basalt", names=[name])
                     self._settle()
@@ -558,6 +570,30 @@ class LocalLLMIdle:
 # ── ComfyUI ───────────────────────────────────────────────────────────────────────────────────
 
 idle_mode = None
+OPEN_ROUTER = "Open Router"
+CHAT_HELPERS = {"LoadImage", "LoadImageOutput", "TJ_MultiImageLoader", "TJ_ImageFolderLoader", "TJ_CameraPanel"}     # no VRAM for these either
+
+
+def chat_url(prompt, outputs):
+    """The server of a job that is only LLM Chat (TJ) with its LLM (TJ), None for every other job."""
+    todo, seen, url, chat = [str(o) for o in outputs or []], set(), None, False
+    while todo:
+        node_id = todo.pop()
+        if node_id in seen:
+            continue
+        seen.add(node_id)
+        node = prompt.get(node_id) or {}
+        inputs = node.get("inputs") or {}
+        if node.get("class_type") == "TJ_LLMChat":
+            chat = True
+        elif node.get("class_type") == "TJ_CustomLLM" and url is None:
+            url = {"Open Router": OPEN_ROUTER, "Connect Custom": inputs.get("api_base")}.get(str(inputs.get("backend")))
+            if not isinstance(url, str):
+                return None
+        elif node.get("class_type") not in CHAT_HELPERS:
+            return None
+        todo += [str(v[0]) for v in inputs.values() if isinstance(v, list) and len(v) == 2]
+    return url if chat else None
 
 
 def using(url):
@@ -607,7 +643,8 @@ def install():
     async def execute_async(self, prompt, prompt_id, *args, **kwargs):
         waiting.add(prompt_id)
         try:
-            await asyncio.to_thread(mode.before_job, lambda: prompt_id in stopped)
+            outputs = kwargs.get("execute_outputs") or (args[1] if len(args) > 1 else None)
+            await asyncio.to_thread(mode.before_job, lambda: prompt_id in stopped, chat_url(prompt, outputs))
         except Exception:
             logging.exception("%s", TAG)
         finally:

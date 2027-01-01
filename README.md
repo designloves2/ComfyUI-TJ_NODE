@@ -27,6 +27,13 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
 
+## 💬 LLM Chat (TJ) — LLM (TJ)에 붙이는 채팅창
+
+`LLM (TJ)`의 `text` 출력을 `LLM Chat (TJ)`의 `text`에 연결하면 그 모델과 대화할 수 있습니다. 이전 대화를 기억하고, 메시지를 보내면 이 두 노드만 실행됩니다.
+Connect the `text` output of `LLM (TJ)` to `LLM Chat (TJ)` and talk to that model. It remembers the conversation, and each message runs only these two nodes.
+
+---
+
 ## 🧠 추론 단계 선택 · 로컬 LLM 함께 쓰기 — v2.45.0
 
 LLM (TJ)와 Scene Maker (TJ)에서 `reasoning_effort`로 모델이 얼마나 생각할지 고릅니다(Open Router / Connect Custom). 목록에는 고른 모델이 지원하는 단계가 나옵니다.
@@ -1413,6 +1420,30 @@ Connect `images` and the next slot appears. Each image is sent at its own aspect
   (워크플로우에는 저장 안 됨). Open Router는 `OPENROUTER_API_KEY`를 사용합니다. 공개 주소는 HTTPS만, HTTP는 localhost/LAN만 허용.
 * **시스템 프롬프트 프리셋**: 목록에서 고르면 `system_prompt`가 채워지고, `새로 저장`/`수정 저장`/`삭제`(두 번 눌러 확인)로 관리.
   저장 위치 `customLLM/system_prompts.json`(git 제외).
+* CATEGORY: `✨ TJ_Node/LLM`
+
+---
+
+## ✨ LLM Chat (TJ)
+
+`LLM (TJ)`에 붙이는 채팅창입니다. **`LLM (TJ)`의 `text` → `LLM Chat (TJ)`의 `text`**, 선 하나만 연결합니다(`get_name`으로 무선 연결도 됩니다).
+A chat window for `LLM (TJ)`: one wire from its `text` output to `text` here, or wireless with `get_name`.
+
+* **설정은 LLM (TJ)에서**: 모델, 시스템 프롬프트, `images`, `max_tokens` 등은 모두 연결된 LLM (TJ)의 것을 씁니다. 이미지는 매번 가장 최근 메시지와 함께 보냅니다.
+  The model, system prompt, images and limits are those of the connected LLM (TJ). Its images go with your newest message.
+* **`prompt` 칸**: 대화가 있으면 `prompt` 칸 대신 채팅 메시지를 보냅니다. 대화가 비어 있으면 LLM (TJ)는 예전처럼 `prompt`로 동작합니다.
+  While there is a conversation, it is used instead of the `prompt` box.
+* **보내기**: Enter = 보내기, Shift+Enter = 줄바꿈. 채팅과 LLM (TJ), 거기에 연결된 입력만 실행됩니다. 다른 작업이 실행 중이면 큐에서 차례를 기다립니다.
+  Enter sends, Shift+Enter starts a new line. A message waits in the queue behind other jobs.
+* **답변**: Open Router, Connect Custom, GGUF는 쓰는 동안 바로 보입니다. `ComfyUI TextGenerate`는 다 쓴 뒤에 나옵니다.
+* **Stop**은 이 메시지만 멈추고 다른 렌더는 건드리지 않습니다. 쓰던 글은 남고, 아직 쓰기 전이면 질문이 입력칸으로 돌아옵니다. **Regenerate** = 마지막 답 다시 받기, **Ask again** = 답을 못 받은 메시지 다시 보내기, **Reset** = 대화 전부 삭제(두 번 클릭).
+* **배치**: 새로 추가하면 `LLM (TJ)`와 같은 크기로, 채팅이 아직 없는 `LLM (TJ)`의 오른쪽에 나란히 놓입니다. A new chat has the size of `LLM (TJ)` and stands to the right of one that has no chat yet.
+* **크기 조절**: 대화창과 입력칸 사이의 가로선을 위아래로 끌면 두 칸의 높이가 바뀌고 워크플로우에 저장됩니다. 두 번 클릭하면 기본 높이로 돌아갑니다.
+  Drag the line between the conversation and the message box to change their heights; double-click it for the default.
+* **전체 워크플로우 Run**: 새 메시지가 없으면 LLM을 다시 부르지 않고 마지막 답을 그대로 내보냅니다.
+* **주의**: LLM (TJ) 하나에 채팅 하나만 연결하고, LLM (TJ)의 `cache_same_input`은 꺼 두세요. 대화는 워크플로우 파일에 저장되니 공유하기 전에 `Reset`을 누르세요.
+  Use one chat for each LLM (TJ) and keep its `cache_same_input` off. The conversation is stored in the workflow file: press `Reset` before sharing it.
+* **Local LLM idle mode**: 채팅 메시지만 실행할 때는 로컬 LLM의 모델을 내리지 않습니다.
 * CATEGORY: `✨ TJ_Node/LLM`
 
 ---

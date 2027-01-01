@@ -1,5 +1,5 @@
 // web/tj_llm_model_ui.js
-// The model section shared by LLM (TJ) and Scene Maker (TJ): backend-driven widget visibility,
+// The model section shared by LLM (TJ), LLM Chat (TJ) and Scene Maker (TJ): backend-driven widget visibility,
 // API key field (memory only, never serialised) + "Connect & test" + the server's model list.
 
 import { app } from "../../scripts/app.js";
@@ -51,7 +51,7 @@ export function addPanel(node, name, height, children) {
     return dw;
 }
 
-function setHidden(w, hide) {
+export function setHidden(w, hide) {
     if (!w) return;
     if (w.element) {                       // DOM panel
         w._tjHidden = hide;

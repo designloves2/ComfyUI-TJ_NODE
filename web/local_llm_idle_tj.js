@@ -43,7 +43,7 @@ const LINE = {
 };
 let line = null;             // { detail, start }
 let box = null;
-let speedLineUntil = 0;      // the speed line is there too: go above it
+const speedLines = new Map();       // LLM call -> until when ONE STUDIO shows its speed line at the same place
 
 function show(detail) {
     line = LINE[detail.state] ? { detail, start: Date.now() - (detail.elapsed || 0) * 1000 } : null;
@@ -70,7 +70,7 @@ function render() {
     const { state, label } = line.detail;
     box.textContent = `💤 ${label} · ${LINE[state](Math.round((now - line.start) / 1000), line.detail)}`;
     Object.assign(box.style, {
-        display: "block", bottom: now < speedLineUntil ? "44px" : "12px",
+        display: "block", bottom: 12 + 31 * [...speedLines.values()].filter((until) => now < until).length + "px",
         color: state === "retry" ? "#ff9a9a" : state === "loaded" ? "#9be8a6" : "#e6e6f0",
         border: "1px solid " + (state === "retry" ? "#8a3a3a" : "#3a3a55"),
     });
@@ -116,7 +116,8 @@ app.registerExtension({
             else if (detail?.state) show(detail);
         });
         api.addEventListener("tj_llm_progress", ({ detail }) => {
-            speedLineUntil = Date.now() + (["done", "error"].includes(detail?.phase) ? 8000 : 60000);
+            speedLines.set(detail?.call_id, Date.now() + (["done", "error"].includes(detail?.phase) ? 8000 : 60000));
+            if (speedLines.size > 20) speedLines.delete(speedLines.keys().next().value);
         });
         api.addEventListener("reconnected", current);
         current();

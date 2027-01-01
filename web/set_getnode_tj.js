@@ -35,6 +35,7 @@ const AUTO_SET_PROVIDER_TYPES = new Set([
     "TJ_H3Reference",
     "TJ_H3ImageToVideo",
     "TJ_CustomLLM",
+    "TJ_LLMChat",
     "TJ_CameraPanel"
 ]);
 const ECLIPSE_SET_TYPES = new Set(["SetNode", "SetNode [Eclipse]"]);

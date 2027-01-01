@@ -173,7 +173,7 @@ function syncImageSlots(node) {
     }
     groupImageSlots(node);
     const needed = node.computeSize()[1];
-    if (node.size[1] < needed) node.setSize([node.size[0], needed]);
+    if (Math.abs(node.size[1] - needed) > 0.5) node.setSize([node.size[0], needed]);      // the node is as high as its content, also with fewer slots
     node.setDirtyCanvas?.(true, true);
 }
 
@@ -228,7 +228,7 @@ function notifyGetNodes(node) {
     }, 50);
 }
 
-function updateAutoSets(node) {
+function updateAutoSets(node, outputNames = OUTPUT_NAMES) {
     if (!node || !node.graph) return;
     if (!node.properties) node.properties = {};
     const enabled = !!findW(node, "auto_set")?.value;
@@ -237,7 +237,7 @@ function updateAutoSets(node) {
     const base = String(findW(node, "setnode_name")?.value || node.title || "CustomLLM").trim();
     (node.outputs || []).forEach((out, i) => {
         if (!out) return;
-        const raw = OUTPUT_NAMES[i] || `out_${i + 1}`;
+        const raw = outputNames[i] || `out_${i + 1}`;
         const setLabel = (txt) => { out.name = txt; out.label = txt; out.localized_name = txt; };
         if (!enabled) { setLabel(raw); return; }
         let finalName = `${base}_${raw}`;
@@ -251,22 +251,23 @@ function updateAutoSets(node) {
     notifyGetNodes(node);
 }
 
-function setupWireless(node) {
+// also used by LLM Chat (TJ); receiver: the input that get_name connects to
+export function setupWireless(node, outputNames = OUTPUT_NAMES, receiver = { inputName: "prompt", defaultType: "STRING" }) {
     try { window.TJ_NODE_applyTheme?.(node); } catch (_) {}
     try { window.TJ_NODE_attachProviderNameSync?.(node); } catch (_) {}
-    const promptIndex = node.inputs?.findIndex((i) => i.name === "prompt");
-    if (promptIndex >= 0) {
-        try { window.TJ_NODE_attachGetReceiver?.(node, { inputIndex: promptIndex, inputName: "prompt", defaultType: "STRING" }); } catch (_) {}
+    const inputIndex = node.inputs?.findIndex((i) => i.name === receiver.inputName);
+    if (inputIndex >= 0) {
+        try { window.TJ_NODE_attachGetReceiver?.(node, { inputIndex, ...receiver }); } catch (_) {}
     }
     for (const [name, flag] of [["auto_set", "_tj_cl_auto"], ["setnode_name", "_tj_cl_name"]]) {
         const w = findW(node, name);
         if (w && !w[flag]) {
             w[flag] = true;
             const orig = w.callback;
-            w.callback = function (v) { if (orig) orig.call(this, v); updateAutoSets(node); };
+            w.callback = function (v) { if (orig) orig.call(this, v); updateAutoSets(node, outputNames); };
         }
     }
-    requestAnimationFrame(() => updateAutoSets(node));
+    requestAnimationFrame(() => updateAutoSets(node, outputNames));
 }
 
 // Show model_format / aesthetic / vision_task above api_base. They sit at the end of the node's inputs so saved

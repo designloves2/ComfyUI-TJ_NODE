@@ -5,6 +5,14 @@
 ---
 ## [Unreleased]
 
+### [Added]
+- **LLM Chat (TJ)**: new node - a chat window for LLM (TJ). Connect the `text` output of LLM (TJ) to it with one wire (or by name with `get_name`); the model, system prompt and images are those of LLM (TJ). It remembers the conversation, and every message runs only the chat and its LLM. Answers from Open Router, Connect Custom and GGUF appear while they are written; Stop, Regenerate, Copy and Reset are in the panel. While a chat is connected, its messages are used instead of the `prompt` box. The conversation is saved in the workflow: press `Reset` before you share the file. / 새 노드: LLM (TJ)에 붙이는 채팅창입니다. LLM (TJ)의 `text` 출력을 선 하나로(또는 `get_name`으로 무선) 연결하면 됩니다. 모델, 시스템 프롬프트, 이미지는 LLM (TJ)의 것을 씁니다. 이전 대화를 기억하고, 메시지를 보낼 때 채팅과 연결된 LLM만 실행됩니다. 답은 쓰는 동안 바로 보입니다(TextGenerate 제외). 채팅이 연결되어 있고 대화가 있으면 `prompt` 칸 대신 채팅 메시지를 보냅니다. 대화는 워크플로우에 저장되니 파일을 공유하기 전에 `Reset`을 누르세요.
+- **Local LLM idle mode**: a message of LLM Chat (TJ) no longer unloads the local LLM, so a conversation does not wait for the model each time. / LLM Chat (TJ)의 메시지를 보낼 때는 로컬 LLM을 내리지 않아, 대화할 때마다 모델이 올라오기를 기다리지 않습니다.
+
+### [Fixed]
+- **LLM (TJ)**: a new node no longer has a large blank space at the bottom; the height also follows when image slots are removed. / 새로 추가한 노드 아래에 큰 빈칸이 생기던 문제를 고쳤습니다. 이미지 칸이 줄어들 때도 높이가 맞춰집니다.
+- **Local LLM idle mode**: its line at the bottom no longer covers the LLM speed lines of ONE STUDIO when several are shown. / 하단 상태 줄이 ONE STUDIO의 LLM 속도 줄 여러 개와 겹치지 않습니다.
+
 ---
 ## [2.45.0] - 2027-01-01
 
