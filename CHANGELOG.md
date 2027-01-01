@@ -6,6 +6,22 @@
 ## [Unreleased]
 
 ---
+## [2.45.0] - 2027-01-01
+
+### [Added]
+- **LLM (TJ), Scene Maker (TJ)**: new input `reasoning_effort` for Open Router and Connect Custom - how much the model thinks before it answers. The list shows the levels of the chosen model when the server tells them (Basalt, Open Router), for example `none / low / high / xhigh` for Qwen4 on Basalt. The default `(model default)` sends nothing new, so older workflows behave as before. / Open Router와 Connect Custom에서 추론 단계를 고르는 `reasoning_effort` 입력 추가. 서버가 알려 주면 고른 모델의 단계만 목록에 나옵니다. 기본값은 예전과 같습니다.
+- **LLM (TJ), Scene Maker (TJ)**: the API key of Basalt is found by itself when its key file is set in Local LLM idle mode or in STUDIO ONE, so it need not be typed again. / Local LLM idle mode나 STUDIO ONE에 Basalt 키 파일이 지정돼 있으면 키를 다시 입력하지 않아도 됩니다.
+- **Scene Maker (TJ)**: with a chosen thinking level each step gets extra tokens for thinking (its own limits are small and fixed). / 추론 단계를 고르면 단계마다 생각용 토큰을 더 줍니다.
+
+### [Fixed]
+- **Local LLM idle mode**: Basalt is now unloaded instead of paused, so other programs (for example OpenCode) can wake it while ComfyUI works. Before, their requests were refused with HTTP 503 until the mode loaded it again. If another program wakes it during a job, both share the VRAM. / Basalt를 일시정지하지 않고 모델만 내립니다. ComfyUI가 작업하는 동안에도 다른 앱이 Basalt를 깨워 쓸 수 있습니다. 그때는 VRAM을 함께 씁니다.
+- **Scene Maker (TJ)** with Local LLM idle mode: the local LLM's model is loaded once per run, not for each of its up to 6 calls (about 30 s less per call with Basalt). / Local LLM idle mode에서 Scene Maker가 LLM을 부를 때마다 모델을 다시 올리지 않고 한 번만 올립니다.
+
+### [Changed]
+- With ComfyUI-TJ_NODE_STUDIO_ONE, v1.102.7 or newer of that pack is recommended: older versions still pause Basalt, which blocks other programs meanwhile. / ComfyUI-TJ_NODE_STUDIO_ONE과 함께 쓰면 그 팩은 v1.102.7 이상을 권장합니다. 그보다 낮으면 스튜디오 노드가 Basalt를 일시정지해 그동안 다른 앱이 쓰지 못합니다.
+- Open Router / Connect Custom: a model that used all of `max_tokens` before it began to answer now gives an error that says so, and a request may take up to 10 minutes (was 3). / 생각하느라 `max_tokens`를 다 쓰면 이유를 알려 주는 오류가 나오고, 요청 대기 시간이 3분에서 10분으로 늘었습니다.
+
+---
 ## [2.44.0] - 2027-01-01
 
 ### [Security]

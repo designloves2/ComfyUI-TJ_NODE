@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.44.0
+# ✨ TJ_NODE v2.45.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -27,6 +27,16 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
 
+## 🧠 추론 단계 선택 · 로컬 LLM 함께 쓰기 — v2.45.0
+
+LLM (TJ)와 Scene Maker (TJ)에서 `reasoning_effort`로 모델이 얼마나 생각할지 고릅니다(Open Router / Connect Custom). 목록에는 고른 모델이 지원하는 단계가 나옵니다.
+Local LLM idle mode는 이제 Basalt를 일시정지하지 않고 모델만 내리므로, ComfyUI가 작업하는 동안에도 다른 앱이 Basalt를 깨워 쓸 수 있습니다. Scene Maker는 모델을 한 번만 올려 더 빨리 끝납니다.
+
+`reasoning_effort` in LLM (TJ) and Scene Maker (TJ) sets how much the model thinks (Open Router / Connect Custom); the list shows the levels of the chosen model.
+Local LLM idle mode now unloads Basalt instead of pausing it, so other programs can still use it while ComfyUI works, and Scene Maker loads the model only once per run.
+
+---
+
 ## 🔒 보안: 로컬 기능의 접속 검사 — v2.44.0
 
 Shortcut Launcher (TJ)는 ComfyUI가 실행 중인 PC에서 `127.0.0.1` / `localhost`로 연 화면에서만 동작합니다.
@@ -46,8 +56,8 @@ domain name, add that address to `"allowed_origins"` in `<ComfyUI user folder>/t
 * Run 버튼, API, 웹앱이 보낸 작업에 모두 적용됩니다. LLM (TJ), Scene Maker (TJ), Ollama LLM Loader (TJ)가 그 로컬 LLM을 쓰면 그때만 잠깐 올렸다가 다시 내립니다.
 * 내리는 중 / 답변을 기다리는 중 / 내려 둔 상태 / 다시 올릴 때까지 남은 시간 / 올리는 중이 화면 하단 가운데 한 줄로 표시됩니다(`💤 Basalt · unloading · 2 s`).
 * Basalt API 키는 `Basalt API key file`에 키 파일 경로를 넣습니다. ONE STUDIO 노드에 이미 설정했다면 비워 두어도 됩니다.
-* LM Studio(0.4 이상)와 Ollama는 요청이 오면 모델을 스스로 다시 올립니다. 큐가 도는 동안 다른 프로그램이 요청하면 VRAM이 겹칠 수 있습니다. 모델이 로드된 상태에서 내려간 Basalt는 그동안 새 요청을 거절합니다.
-* ONE STUDIO 노드(ComfyUI-TJ_NODE_STUDIO_ONE)와 함께 쓰려면 그 팩은 v1.102.5 이상이어야 합니다. Needs ComfyUI-TJ_NODE_STUDIO_ONE v1.102.5 or newer when both are installed.
+* Basalt, LM Studio(0.4 이상), Ollama는 요청이 오면 모델을 스스로 다시 올립니다. 큐가 도는 동안 다른 프로그램이 요청하면 VRAM이 겹칠 수 있습니다.
+* ONE STUDIO 노드(ComfyUI-TJ_NODE_STUDIO_ONE)와 함께 쓰려면 그 팩은 v1.102.7 이상을 권장합니다. 그보다 낮으면 스튜디오 노드가 Basalt를 일시정지해 그동안 다른 앱이 Basalt를 쓰지 못합니다. With ComfyUI-TJ_NODE_STUDIO_ONE, v1.102.7 or newer of that pack is recommended: older versions still pause Basalt, which blocks other programs meanwhile.
 * `--multi-user`로 켠 ComfyUI에서는 `default` 사용자의 설정만 읽습니다.
 
 For one graphics card shared by a local LLM and ComfyUI (Settings → TJ_NODE → Local LLM idle mode, off by default). Right before a queued job runs, a model loaded in
@@ -1390,6 +1400,8 @@ Connect `images` and the next slot appears. Each image is sent at its own aspect
 
 * 입력: `backend`, `prompt`(링크 가능), `system_preset`/`system_prompt`, `images`(선택, 배치 전체 전송), `clip`(TextGenerate),
   `max_tokens`, `temperature`, `seed`, `strip_thinking`, `cache_same_input`(기본 꺼짐: 매번 호출)
+* **Open Router / Connect Custom**: `reasoning_effort` — 추론 단계. 고른 모델이 지원하는 단계만 목록에 나옵니다(서버가 알려 주는 경우: Basalt, Open Router. 그 밖에는 `none / low / medium / high`). `none`은 생각 끄기, `(model default)`는 서버 기본값. 단계가 높을수록 `max_tokens`를 더 씁니다(Scene Maker는 자동으로 더 줌). Basalt는 Local LLM idle mode나 STUDIO ONE에 키 파일이 지정돼 있으면 키 입력이 필요 없습니다.
+  `reasoning_effort`: how much the model thinks. The list follows the chosen model when the server tells its levels; `none` = no thinking, `(model default)` = nothing is sent. Scene Maker adds tokens for thinking by itself. Basalt's key is taken from the key file set in Local LLM idle mode or STUDIO ONE.
 * **GGUF 전용**: `disable_thinking`(기본 켜짐: 생각 없이 바로 답함, 생각 스위치가 있는 모델만), `reasoning_budget`(생각 토큰 한도, -1 = 제한 없음),
   `repeat_penalty`(1.0 = 끔), `present_penalty`(0 = 끔), `top_p`, `top_k`
   GGUF only: `disable_thinking` (on by default), `reasoning_budget`, `repeat_penalty`, `present_penalty`, `top_p`, `top_k`.
