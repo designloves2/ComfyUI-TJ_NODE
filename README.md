@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.42.0
+# ✨ TJ_NODE v2.43.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -27,7 +27,7 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
 
-## 💤 Local LLM idle mode — 로컬 LLM이 GPU를 양보 — Unreleased
+## 💤 Local LLM idle mode — 로컬 LLM이 GPU를 양보 — v2.43.0
 
 그래픽카드 하나를 로컬 LLM과 ComfyUI가 나눠 쓸 때를 위한 설정입니다. Settings ⚙️ → **TJ_NODE → Local LLM idle mode**에서 켭니다(기본 꺼짐).
 큐의 작업이 실행되기 직전에 **Basalt, LM Studio, Ollama**에 모델이 로드되어 있는지 보고, 있으면 내린 뒤 실행합니다. 큐가 끝나고 1분 뒤 같은 모델을 다시 올립니다.
@@ -37,6 +37,7 @@ The newest nodes in the pack — some are pre-release / still being tested (see
 * 내리는 중 / 답변을 기다리는 중 / 내려 둔 상태 / 다시 올릴 때까지 남은 시간 / 올리는 중이 화면 하단 가운데 한 줄로 표시됩니다(`💤 Basalt · unloading · 2 s`).
 * Basalt API 키는 `Basalt API key file`에 키 파일 경로를 넣습니다. ONE STUDIO 노드에 이미 설정했다면 비워 두어도 됩니다.
 * LM Studio(0.4 이상)와 Ollama는 요청이 오면 모델을 스스로 다시 올립니다. 큐가 도는 동안 다른 프로그램이 요청하면 VRAM이 겹칠 수 있습니다. 모델이 로드된 상태에서 내려간 Basalt는 그동안 새 요청을 거절합니다.
+* ONE STUDIO 노드(ComfyUI-TJ_NODE_STUDIO_ONE)와 함께 쓰려면 그 팩은 v1.102.5 이상이어야 합니다. Needs ComfyUI-TJ_NODE_STUDIO_ONE v1.102.5 or newer when both are installed.
 * `--multi-user`로 켠 ComfyUI에서는 `default` 사용자의 설정만 읽습니다.
 
 For one graphics card shared by a local LLM and ComfyUI (Settings → TJ_NODE → Local LLM idle mode, off by default). Right before a queued job runs, a model loaded in
