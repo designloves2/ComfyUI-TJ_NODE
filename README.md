@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.43.0
+# ✨ TJ_NODE v2.44.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -26,6 +26,16 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 [CHANGELOG.md](CHANGELOG.md) 참고). 자세한 옵션은 하단 섹션 참고.
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
+
+## 🔒 보안: 로컬 기능의 접속 검사 — v2.44.0
+
+Shortcut Launcher (TJ)는 ComfyUI가 실행 중인 PC에서 `127.0.0.1` / `localhost`로 연 화면에서만 동작합니다.
+LLM (TJ), PromptDB, Asset Library, Video Grid Comparer, Image Folder Loader를 터널이나 다른 도메인 주소로 쓰려면 `<ComfyUI user 폴더>/tj_reflib.json`에
+`{"allowed_origins": ["https://comfy.example.com"]}`처럼 그 주소를 넣으세요.
+Shortcut Launcher only works in a page opened as `127.0.0.1` / `localhost` on the PC itself. To use the other local functions through a tunnel or another
+domain name, add that address to `"allowed_origins"` in `<ComfyUI user folder>/tj_reflib.json`.
+
+---
 
 ## 💤 Local LLM idle mode — 로컬 LLM이 GPU를 양보 — v2.43.0
 
@@ -311,14 +321,6 @@ Dilemma via Timestep Selective Training")을 이미지 도메인에 맞게 적�
   새로 만드는 노드에도 자동 적용.
 * 이 노드가 만든 데이터셋은 [designloves2/musubi-tuner-gui (tj-custom 브랜치)](https://github.com/designloves2/musubi-tuner-gui/tree/tj-custom)에서
   실제 Krea2 LoRA 학습에 사용하며 **현재 테스트 진행 중**입니다.
-
-## 🔒 보안: 로컬 기능의 접속 검사 — Unreleased
-
-Shortcut Launcher (TJ)는 ComfyUI가 실행 중인 PC에서 `127.0.0.1` / `localhost`로 연 화면에서만 동작합니다.
-LLM (TJ), PromptDB, Asset Library, Video Grid Comparer, Image Folder Loader를 터널이나 다른 도메인 주소로 쓰려면 `<ComfyUI user 폴더>/tj_reflib.json`에
-`{"allowed_origins": ["https://comfy.example.com"]}`처럼 그 주소를 넣으세요.
-Shortcut Launcher only works in a page opened as `127.0.0.1` / `localhost` on the PC itself. To use the other local functions through a tunnel or another
-domain name, add that address to `"allowed_origins"` in `<ComfyUI user folder>/tj_reflib.json`.
 
 ## 🔒 Shortcut Launcher (TJ) 보안 수정 (v2.9.2)
 

@@ -5,6 +5,9 @@
 ---
 ## [Unreleased]
 
+---
+## [2.44.0] - 2027-01-01
+
 ### [Security]
 - **Shortcut Launcher (TJ)**: a web page could make this PC open local files or programs through DNS rebinding while ComfyUI was running. The route now only answers a page opened as `127.0.0.1` / `localhost` on the PC itself and needs a header only our page sends. The unused route `/tj/shortcut/browse` is removed. / 악성 웹페이지가 DNS rebinding으로 PC의 파일·프로그램을 열게 할 수 있던 문제 수정. 이제 그 PC에서 `127.0.0.1`/`localhost`로 연 화면에서만 동작.
 - **LLM (TJ), Scene Maker (TJ)**: the saved OpenRouter key was sent to any address that merely contained `openrouter.ai` (for example a look-alike in a shared workflow). It now goes to the host `openrouter.ai` only. / 주소에 `openrouter.ai`라는 글자만 있어도 저장된 OpenRouter 키를 보내던 문제 수정. 정확히 그 호스트일 때만 보냄.
