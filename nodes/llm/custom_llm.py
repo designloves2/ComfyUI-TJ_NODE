@@ -32,6 +32,7 @@ import comfy.model_prefetch
 import comfy.utils
 from server import PromptServer
 
+from ...core import local_llm_idle
 from ._llm_utils import (
     AESTHETIC_DESCRIPTORS, AESTHETIC_OPTIONS, LANGUAGE_INSTRUCTION, MODEL_FORMAT_INSTRUCTIONS, MODEL_FORMAT_OPTIONS,
     OUTPUT_ONLY_INSTRUCTION, CLIP_LOADER_TYPE_OPTIONS, DEFAULT_GGUF_MODEL, DEFAULT_MMPROJ_MODEL, DEFAULT_TEXT_ENCODER_MODEL, MMPROJ_NONE,
@@ -363,8 +364,9 @@ def _http_chat(backend, api_base, model, system, prompt, images, context, max_to
     limit = int(max_tokens)
     if int(context) > 0:
         limit = max(256, min(limit, int(context) // 2))
-    reply = _request(base, "/chat/completions", {"model": model.strip(), "messages": messages,
-                                                 "temperature": float(temperature), "max_tokens": limit}, timeout=180)
+    with local_llm_idle.using(base):
+        reply = _request(base, "/chat/completions", {"model": model.strip(), "messages": messages,
+                                                     "temperature": float(temperature), "max_tokens": limit}, timeout=180)
     if isinstance(reply, dict) and reply.get("error"):
         err = reply["error"]
         raise RuntimeError(err.get("message") if isinstance(err, dict) else str(err))

@@ -27,6 +27,24 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
 
+## 💤 Local LLM idle mode — 로컬 LLM이 GPU를 양보 — Unreleased
+
+그래픽카드 하나를 로컬 LLM과 ComfyUI가 나눠 쓸 때를 위한 설정입니다. Settings ⚙️ → **TJ_NODE → Local LLM idle mode**에서 켭니다(기본 꺼짐).
+큐의 작업이 실행되기 직전에 **Basalt, LM Studio, Ollama**에 모델이 로드되어 있는지 보고, 있으면 내린 뒤 실행합니다. 큐가 끝나고 1분 뒤 같은 모델을 다시 올립니다.
+로드된 모델이 없으면 아무것도 하지 않습니다. 답변을 쓰는 중이면 끝날 때까지 기다렸다가 시작합니다(최대 10분).
+
+* Run 버튼, API, 웹앱이 보낸 작업에 모두 적용됩니다. LLM (TJ), Scene Maker (TJ), Ollama LLM Loader (TJ)가 그 로컬 LLM을 쓰면 그때만 잠깐 올렸다가 다시 내립니다.
+* 내리는 중 / 답변을 기다리는 중 / 내려 둔 상태 / 다시 올릴 때까지 남은 시간 / 올리는 중이 화면 하단 가운데 한 줄로 표시됩니다(`💤 Basalt · unloading · 2 s`).
+* Basalt API 키는 `Basalt API key file`에 키 파일 경로를 넣습니다. ONE STUDIO 노드에 이미 설정했다면 비워 두어도 됩니다.
+* LM Studio(0.4 이상)와 Ollama는 요청이 오면 모델을 스스로 다시 올립니다. 큐가 도는 동안 다른 프로그램이 요청하면 VRAM이 겹칠 수 있습니다. 모델이 로드된 상태에서 내려간 Basalt는 그동안 새 요청을 거절합니다.
+* `--multi-user`로 켠 ComfyUI에서는 `default` 사용자의 설정만 읽습니다.
+
+For one graphics card shared by a local LLM and ComfyUI (Settings → TJ_NODE → Local LLM idle mode, off by default). Right before a queued job runs, a model loaded in
+Basalt, LM Studio or Ollama on this PC is unloaded; the same model is loaded again 1 minute after the queue has finished. Nothing happens when no model is loaded, and an
+answer that is being written is finished first (up to 10 minutes). A small line at the bottom center shows what is happening (unloading, waiting, loading again in N s, loading). It covers the Run button, the API and web apps alike.
+
+---
+
 ## 🧠 LLM (TJ) 생각 끄기 · 샘플링 옵션 — v2.42.0
 
 GGUF 모델이 이제 기본으로 생각 없이 바로 답합니다(`disable_thinking`, 예전 워크플로우 포함). 생각을 쓰려면 끄고, `reasoning_budget`으로 길이를 제한할 수 있습니다.

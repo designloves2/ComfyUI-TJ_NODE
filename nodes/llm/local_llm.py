@@ -38,6 +38,7 @@ try:
 except Exception:
     comfy_model_management = None
 
+from ...core import local_llm_idle
 from ...core.tj_types import any_type
 
 OLLAMA_DEFAULT_SERVER = "http://127.0.0.1:11434"
@@ -721,26 +722,27 @@ class TJ_OllamaLLMLoader:
         thoughts: List[str] = []
         raws: List[str] = []
         try:
-            for index, prompt in enumerate(prompts):
-                current_seed = _seed_for_index(seed_value, seed_mode_value, index)
-                is_last = index == len(prompts) - 1
-                active_key = _mark_active(base, model_value)
-                try:
-                    answer, thought, raw = self._run_ollama_once(base, model_value, system_value, prompt, thinking_value, current_seed, temp_value, top_p_value, repeat_value, memory_value, keep_minutes_value, image_attachment, is_last, node_id, index + 1, len(prompts))
-                finally:
-                    _clear_active(active_key)
-                answer, thought = _split_thinking_tags(answer, thought)
-                responses.append(answer)
-                thoughts.append(thought)
-                raw["comfy_vram"] = comfy_info
-                raws.append(json.dumps(raw, ensure_ascii=False))
-                key = _ollama_state_key(base, model_value)
-                if memory_value == MEMORY_KEEP_LOADED:
-                    _WARM_OLLAMA_KEYS[key] = None
-                elif memory_value == MEMORY_KEEP_MINUTES:
-                    _WARM_OLLAMA_KEYS[key] = time.monotonic() + keep_minutes_value * 60
-                else:
-                    _WARM_OLLAMA_KEYS.pop(key, None)
+            with local_llm_idle.using(base):
+                for index, prompt in enumerate(prompts):
+                    current_seed = _seed_for_index(seed_value, seed_mode_value, index)
+                    is_last = index == len(prompts) - 1
+                    active_key = _mark_active(base, model_value)
+                    try:
+                        answer, thought, raw = self._run_ollama_once(base, model_value, system_value, prompt, thinking_value, current_seed, temp_value, top_p_value, repeat_value, memory_value, keep_minutes_value, image_attachment, is_last, node_id, index + 1, len(prompts))
+                    finally:
+                        _clear_active(active_key)
+                    answer, thought = _split_thinking_tags(answer, thought)
+                    responses.append(answer)
+                    thoughts.append(thought)
+                    raw["comfy_vram"] = comfy_info
+                    raws.append(json.dumps(raw, ensure_ascii=False))
+                    key = _ollama_state_key(base, model_value)
+                    if memory_value == MEMORY_KEEP_LOADED:
+                        _WARM_OLLAMA_KEYS[key] = None
+                    elif memory_value == MEMORY_KEEP_MINUTES:
+                        _WARM_OLLAMA_KEYS[key] = time.monotonic() + keep_minutes_value * 60
+                    else:
+                        _WARM_OLLAMA_KEYS.pop(key, None)
         except Exception as exc:
             _send_progress({"node_id": node_id, "status": "error", "provider": "Ollama", "model": model_value, "index": len(responses), "total": len(prompts), "answer": "", "thinking": "", "error": str(exc)})
             raise

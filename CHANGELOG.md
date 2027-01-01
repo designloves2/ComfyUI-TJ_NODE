@@ -5,6 +5,9 @@
 ---
 ## [Unreleased]
 
+### [Added]
+- Local LLM idle mode (Settings > TJ_NODE, default off): right before every queued job a model loaded in Basalt, LM Studio (0.4+) or Ollama on this PC is unloaded, and 1 minute after the queue has finished it is loaded again. Nothing is done when no model is loaded; an answer that is being written is finished first. LLM (TJ), Scene Maker (TJ) and Ollama LLM Loader (TJ) can still use that server inside a workflow. A line at the bottom center of the page shows the state (unloading, waiting, loading again in N s, loading). / 로컬 LLM 유휴 모드(설정 > TJ_NODE, 기본 꺼짐): 큐 작업이 실행되기 직전에 이 PC의 Basalt, LM Studio(0.4 이상), Ollama에 로드된 모델을 내리고, 큐가 끝나고 1분 뒤 다시 올림. 로드된 모델이 없으면 아무것도 하지 않고, 답변 중이면 끝난 뒤 시작. 상태(내리는 중, 대기, 다시 올리기까지 남은 시간, 올리는 중)는 화면 하단 가운데 한 줄로 표시.
+
 ---
 ## [2.42.0] - 2026-12-23
 
