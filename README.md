@@ -1,5 +1,5 @@
 # ComfyUI-TJ_NODE
-# ✨ TJ_NODE v2.45.0
+# ✨ TJ_NODE v2.46.0
 
 ## Large Scale Wireless Workflow Architecture Toolkit for ComfyUI
 
@@ -27,7 +27,7 @@ TJ_NODE is an architecture toolkit designed to make large-scale ComfyUI workflow
 The newest nodes in the pack — some are pre-release / still being tested (see
 [CHANGELOG.md](CHANGELOG.md) for exact version tags). See the sections below for full detail.
 
-## 💬 LLM Chat (TJ) — LLM (TJ)에 붙이는 채팅창
+## 💬 LLM Chat (TJ) — LLM (TJ)에 붙이는 채팅창 — v2.46.0
 
 `LLM (TJ)`의 `text` 출력을 `LLM Chat (TJ)`의 `text`에 연결하면 그 모델과 대화할 수 있습니다. 이전 대화를 기억하고, 메시지를 보내면 이 두 노드만 실행됩니다.
 Connect the `text` output of `LLM (TJ)` to `LLM Chat (TJ)` and talk to that model. It remembers the conversation, and each message runs only these two nodes.
