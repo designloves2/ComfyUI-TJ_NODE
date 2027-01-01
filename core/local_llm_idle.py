@@ -5,7 +5,8 @@ Right before ComfyUI executes a queued job (whoever sent it: the Run button, the
 this PC is looked at. A model that is loaded there is unloaded, and WAKE_AFTER seconds after the last job it is loaded again.
 Nothing is done when no model is loaded. Usually one of the three runs at a time; more than one works too.
 
-  Basalt     POST /pause {"unload": true}  /  POST /wake      (refuses new requests in between)
+  Basalt     POST /v1/unload               /  POST /v1/load    (a new request can load the model in between; not /pause, which
+                                                              refuses every other program until /wake)
   LM Studio  POST /api/v1/models/unload    /  .../load        (0.4 or newer; a new request can load a model in between)
   Ollama     POST /api/generate keep_alive 0  /  keep_alive N (a new request can load a model in between)
 
@@ -134,6 +135,17 @@ def read_settings():
 #                       there is something to unload; raises Trouble
 # load(base, state)     True when nothing is left to restore
 
+def basalt_key(url):
+    """Basalt's key for LLM (TJ) and Scene Maker (TJ), so that it need not be typed again: from the key file in this mode's settings or
+    Studio's. "" unless url is the very address that file belongs to. The mode itself may be off."""
+    base, settings = clean_url(url), read_settings()
+    studio = _read_json(os.path.join(os.path.dirname(_PACK), "ComfyUI-TJ_NODE_STUDIO_ONE", "config_basalt.json"))
+    if not base:
+        return ""
+    return ((_first_line(settings["basalt_key_file"]) if clean_url(settings["urls"]["basalt"]) == base else "")
+            or (_first_line(studio.get("key_file")) if clean_url(studio.get("url")) == base else ""))
+
+
 class Basalt:
     label = "Basalt"
 
@@ -166,20 +178,31 @@ class Basalt:
         if h is None or not (h.get("loaded") or h.get("loading")):
             return False, old
         begin()
-        status, d = call(base + "/pause", {"unload": True}, self.key(base), 120.0)
+        status, d = call(base + "/v1/unload", {}, self.key(base), 120.0)
         if status == 0:
             return False, None
         self._refused(status)
+        if status == 409:                        # an answer is being written: nothing has changed yet
+            return True, old
         if status != 200:
-            raise Trouble(f"Basalt could not be paused (HTTP {status}).")
+            raise Trouble(f"Basalt could not unload its model (HTTP {status}).")
         # paused before we came: the user or another program did that, and wakes it again itself
-        return d.get("unload") == "busy", old if old is not None else None if h.get("paused") else {}
+        return False, old if old is not None else None if h.get("paused") else {"by": "unload"}
 
     def load(self, base, state):
-        status, _ = call(base + "/wake", {}, self.key(base), 600.0)
-        if status not in (0, 200, 409):          # 409: a request is still running
-            logging.warning("%s Basalt wake answered HTTP %s", TAG, status)
-        return status in (0, 200)                # 0: it was closed, and a new start is not paused
+        h = self.health(base)
+        if h is None:                            # it was closed
+            return True
+        if state.get("by") == "unload":
+            if h.get("paused"):                  # by another program since then, which wakes it again itself
+                return True
+            path, fine = "/v1/load", (0, 200, 409)      # 409: a request is running, so the model is back already
+        else:                                    # paused: by this mode before it used /v1/unload, or a node needs it now
+            path, fine = "/wake", (0, 200)              # 409: a request is still running
+        status, _ = call(base + path, {}, self.key(base), 600.0)
+        if status not in (0, 200, 409):
+            logging.warning("%s Basalt %s answered HTTP %s", TAG, path, status)
+        return status in fine
 
 
 class LMStudio:
@@ -325,6 +348,7 @@ class LocalLLMIdle:
         self.held = {n: h for n, h in _read_json(held_file).items() if n in self.servers and isinstance(h, dict)}
         self.lock = threading.Lock()   # one of: unloading for a job, loading again
         self.state_lock = threading.Lock()
+        self.inside = threading.local()           # .name: the server this thread's using() is for
         self.coming = 0                # jobs that want the GPU now: loading again gives way to them
         self.used = time.monotonic()
         self.watcher = None
@@ -432,27 +456,33 @@ class LocalLLMIdle:
 
     @contextmanager
     def using(self, url):
-        """Around a node's own call to one of the servers: ComfyUI's models leave, the server answers, its model leaves again."""
+        """Around a node's own call to one of the servers: ComfyUI's models leave, the server answers, its model leaves again.
+        Around several calls it does so once: the calls inside find the model there and leave it there."""
         cfg, base = self.settings(), clean_url(url)
         name = next((n for n in self.servers if base and clean_url(cfg["urls"].get(n)) == base), None) if cfg["enabled"] else None
         if name is None:
             yield
             return
+        outer = getattr(self.inside, "name", None)        # per thread: a node runs in one
         try:
+            self.inside.name = name
             with self.lock:
-                self.free_now()
+                if outer != name:
+                    self.free_now()
                 if name == "basalt":
                     health = self.servers[name].health(base)
-                    if health and health.get("paused"):
+                    if health and (health.get("paused") or not health.get("loaded")):
                         self._say("loading", name, queue=True)
-                        if not self.servers[name].load(base, {}):
+                        if not self.servers[name].load(base, {} if health.get("paused") else {"by": "unload"}):
                             raise RuntimeError("Basalt could not take requests again for this node. See the ComfyUI console.")
             self._say("in_use", name)
             yield
         finally:
-            with self.lock:                       # Basalt must be held again; a model the others loaded just for this is not kept
-                self._free(cfg, remember=name == "basalt", names=[name])
-                self._settle()
+            self.inside.name = outer
+            if outer != name:
+                with self.lock:                   # Basalt is unloaded again; a model the others loaded just for this is not kept
+                    self._free(cfg, remember=name == "basalt", names=[name])
+                    self._settle()
 
     def watch(self):
         with self.state_lock:

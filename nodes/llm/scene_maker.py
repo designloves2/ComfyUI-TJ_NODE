@@ -7,7 +7,7 @@
 import json
 import re
 
-from .custom_llm import BACKENDS, LLMSession, model_inputs
+from .custom_llm import BACKENDS, LLMSession, REASONING_EFFORT_INPUT, model_inputs
 
 # Scene Maker → Result pipe 전용 타입. 두 노드가 동일 문자열을 써야 슬롯이 연결된다.
 SCENE_PIPE_TYPE = "TJ_SCENE_PIPE"
@@ -354,6 +354,7 @@ class TJ_SceneMaker:
                 "suggest_references": ("BOOLEAN", {"default": True, "tooltip": "Also plan the reference images the shots need (provided / existing / missing) and write generation prompts for the missing ones."}),
                 "existing_references": ("STRING", {"default": "", "multiline": True, "tooltip": "References you already have (for example library asset names), one per line. They are not proposed again."}),
                 "mtp": ("BOOLEAN", {"default": True, "tooltip": "ComfyUI TextGenerate: speculative decoding for Qwen3.5 models that ship MTP weights (faster). Turn off if you get MTPHead errors."}),
+                "reasoning_effort": REASONING_EFFORT_INPUT,
             },
         }
 
@@ -376,11 +377,12 @@ class TJ_SceneMaker:
             backend = "ComfyUI TextGenerate"
         session = LLMSession(backend, clip, temperature=temperature, strip_thinking=strip_thinking, mtp=mtp, **model)
         session.unload_after_call = True
+        session.thinking_room = True
 
         def gen(prompt, max_length, s, image=None):
             return session.generate(prompt, images=image, max_tokens=max_length, seed=s)[0]
 
-        try:
+        with session.several_calls():
             effective_shot_count = int(shot_count)
             product_brief = brief_override.strip()
             if not product_brief:
@@ -427,8 +429,6 @@ class TJ_SceneMaker:
                 _format_template(story_template, MODE_LABEL=_mode_label(mode), BRIEF=product_brief, IDEA=idea,
                     STYLE=style, BEATS=shot_beats, FINAL_PROMPTS=keyframe_prompts, CUT_LIST=_cut_list(effective_shot_count)),
                 2048, seed + 4).strip()
-        finally:
-            session.close()
 
         plan_text = _reference_plan_text(references)
         plan_json = json.dumps(references, ensure_ascii=False, indent=2)

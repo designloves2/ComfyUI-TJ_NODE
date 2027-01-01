@@ -14,10 +14,12 @@ const BACKEND_WIDGETS = {
     "GGUF / llama.cpp": ["gguf_model", "mmproj_file", "chat_handler", "n_gpu_layers", "n_ctx", "max_image_px",
         "disable_thinking", "reasoning_budget", "repeat_penalty", "present_penalty", "top_p", "top_k"],
     "ComfyUI TextGenerate": ["text_encoder_name", "clip_loader_type", "mtp", "max_image_px"],
-    "Open Router": ["model", "max_image_px"],
-    "Connect Custom": ["api_base", "model", "context", "max_image_px"],
+    "Open Router": ["model", "max_image_px", "reasoning_effort"],
+    "Connect Custom": ["api_base", "model", "context", "max_image_px", "reasoning_effort"],
 };
 const ALL_BACKEND_WIDGETS = [...new Set(Object.values(BACKEND_WIDGETS).flat())];
+const EFFORT_DEFAULT = "(model default)";
+const EFFORTS = [EFFORT_DEFAULT, "none", "minimal", "low", "medium", "high", "xhigh", "max"];
 const HTTP_BACKENDS = ["Open Router", "Connect Custom"];
 
 export const findW = (node, name) => node.widgets?.find((w) => w.name === name);
@@ -93,7 +95,7 @@ function setupConnection(node, after) {
     addPanel(node, "custom_llm_connection", 58, [top, status]);
 
     const modelsW = node.addWidget("combo", "models (from server)", "(connect first)", (v) => {
-        if (v && !v.startsWith("(")) { const m = findW(node, "model"); if (m) m.value = v; app.canvas?.setDirty(true, true); }
+        if (v && !v.startsWith("(")) { const m = findW(node, "model"); if (m) m.value = v; app.canvas?.setDirty(true, true); loadEfforts(true); }
     }, { values: ["(connect first)"] });
     modelsW.serialize = false;
     const at = after ? node.widgets.indexOf(findW(node, after)) : -1;
@@ -107,10 +109,30 @@ function setupConnection(node, after) {
     const say = (text, err = false) => { status.textContent = text; status.style.color = err ? "#f09090" : "#9c9"; };
     const base = () => (findW(node, "backend")?.value === "Open Router" ? OPENROUTER_BASE : findW(node, "api_base")?.value || "");
 
+    // the thinking levels depend on the model: show what the server says it offers
+    let asked = 0;
+    async function loadEfforts(picked = false) {
+        const w = findW(node, "reasoning_effort");
+        if (!w) return null;
+        if (!EFFORTS.includes(w.value)) w.value = EFFORT_DEFAULT;   // a workflow saved before this input existed
+        if (!HTTP_BACKENDS.includes(findW(node, "backend")?.value)) return null;
+        const turn = ++asked;
+        try {
+            const r = await call("/efforts", { base_url: base(), model: findW(node, "model")?.value || "" });
+            if (!r.ok || turn !== asked) return null;
+            w.options.values = [EFFORT_DEFAULT, ...r.levels];
+            // another model was picked: a level it does not have would be refused. A saved value is left as it is.
+            if (picked && r.known && !w.options.values.includes(w.value)) w.value = EFFORT_DEFAULT;
+            app.canvas?.setDirty(true, true);
+            return r;
+        } catch (_) { return null; }                           // server restarting
+    }
+
     async function checkKey() {
+        loadEfforts();
         try {
             const r = await call(`/status?base_url=${encodeURIComponent(base())}`);
-            if (r.ok) say(r.keyStored ? "key saved (customLLM/.env)" : "no key stored for this URL (empty key is fine for proxies)", false);
+            if (r.ok) say(r.keyStored ? "API key ready" : "no key stored for this URL (empty key is fine for proxies)", false);
             else say(r.error, true);
         } catch (_) { /* server restarting */ }
     }
@@ -121,13 +143,20 @@ function setupConnection(node, after) {
         key.value = ""; // the server has it now; do not keep it in the page
         if (!r.ok) return say(r.error, true);
         if (r.models?.length) modelsW.options.values = r.models;
+        const think = await loadEfforts(true);
         say(`${r.models?.length ? r.models.length + " models" : r.note || "ok"} · ${r.ms} ms · ` +
-            (r.modelFound === false ? "model id not in the list · " : "") + (r.keyStored ? "key stored" : "no key"));
+            (r.modelFound === false ? "model id not in the list · " : "") + (r.keyStored ? "key stored" : "no key") +
+            (think?.known && think.levels.length ? ` · thinking: ${think.levels.join(", ")}${think.default ? ` (default ${think.default})` : ""}` : ""));
     });
     const urlW = findW(node, "api_base");
     if (urlW) {
         const orig = urlW.callback;
         urlW.callback = function () { orig?.apply(this, arguments); checkKey(); };
+    }
+    const modelW = findW(node, "model");
+    if (modelW) {
+        const orig = modelW.callback;
+        modelW.callback = function () { orig?.apply(this, arguments); loadEfforts(true); };
     }
     node._tjCheckKey = () => { if (HTTP_BACKENDS.includes(findW(node, "backend")?.value)) checkKey(); };
     setTimeout(node._tjCheckKey, 800);

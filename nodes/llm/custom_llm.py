@@ -20,6 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from contextlib import contextmanager
 from io import BytesIO
 
 import numpy as np
@@ -130,6 +131,8 @@ def _key_for(base):
             key = (os.environ.get("OPENROUTER_API_KEY") or os.environ.get("LLM_KEY") or "").strip()
         if key:
             _KEYS[base] = key
+        else:
+            key = local_llm_idle.basalt_key(base)       # read each time: the file or the address may change
     return key
 
 
@@ -357,8 +360,54 @@ BACKENDS = ["GGUF / llama.cpp", "ComfyUI TextGenerate", "Open Router", "Connect 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 
 
-def _http_chat(backend, api_base, model, system, prompt, images, context, max_tokens, temperature, max_image_px):
-    """Open Router / Connect Custom: OpenAI-style Chat Completions. Returns (text, usage)."""
+EFFORT_DEFAULT = "(model default)"
+EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]      # every name in use; a model knows some of them
+COMMON_EFFORTS = ["none", "low", "medium", "high"]                         # offered when a server does not say what its model knows
+REASONING_EFFORT_INPUT = ([EFFORT_DEFAULT] + EFFORTS, {"default": EFFORT_DEFAULT,
+    "tooltip": "Open Router / Connect Custom: how much the model thinks before it answers; none = no thinking. The list shows the levels "
+               "the chosen model offers when the server tells them (Basalt, Open Router). More thinking also uses more of max_tokens."})
+_MODEL_LISTS = {}      # Open Router's list of models, asked once per run of ComfyUI
+
+
+def _model_entries(base, timeout=15, fresh=True):
+    if not fresh and base in _MODEL_LISTS:
+        return _MODEL_LISTS[base]
+    listing = _request(base, "/models", None, timeout=timeout)
+    entries = [m for m in (listing.get("data") or listing.get("models") or []) if isinstance(m, dict) and m.get("id")]
+    if _is_openrouter(base):
+        _MODEL_LISTS[base] = entries
+    return entries
+
+
+def _effort_levels(base, entries, model):
+    """{"levels": [...], "default": "high" or "", "known": bool} of one model, from "reasoning" in the server's list of models."""
+    entry = next((m for m in entries if m.get("id") == model), None)
+    reasoning = (entry or {}).get("reasoning")
+    if not isinstance(reasoning, dict):
+        thinks = not (entry and _is_openrouter(base))           # Open Router says so for every model that thinks
+        return {"levels": COMMON_EFFORTS if thinks else [], "default": "", "known": not thinks}
+    listed = reasoning.get("supported_efforts")
+    if isinstance(listed, list):
+        return {"levels": [e for e in EFFORTS if e in listed], "default": str(reasoning.get("default_effort") or ""), "known": True}
+    return {"levels": [e for e in COMMON_EFFORTS if e != "none" or not reasoning.get("mandatory")], "default": "", "known": False}
+
+
+def _effort_requests(backend, effort):
+    """What to add to the request, in the order to try."""
+    if effort not in EFFORTS:
+        return [{}]
+    if backend == "Open Router":
+        return [{"reasoning": {"enabled": False} if effort == "none" else {"effort": effort}}]
+    if effort != "none":
+        return [{"reasoning_effort": effort}]
+    # "off" has two names (Ollama / OpenAI, llama.cpp / vLLM); a server that refuses one it does not know is asked without it
+    return [{"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}, {"reasoning_effort": "none"}, {}]
+
+
+def _http_chat(backend, api_base, model, system, prompt, images, context, max_tokens, temperature, max_image_px, effort=EFFORT_DEFAULT,
+               thinking_room=False):
+    """Open Router / Connect Custom: OpenAI-style Chat Completions. Returns (text, usage, finish_reason).
+    thinking_room: a chosen thinking level gets tokens of its own, for callers whose small max_tokens the user cannot raise."""
     base = _base(OPENROUTER_BASE if backend == "Open Router" else api_base)
     if not model.strip():
         raise ValueError("No model id set - press Connect & test and pick one.")
@@ -366,12 +415,25 @@ def _http_chat(backend, api_base, model, system, prompt, images, context, max_to
     if images:
         content = _reference_media_content(system, prompt, images, lambda i: _image_part(images[i], max_image_px))
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
-    limit = int(max_tokens)
-    if int(context) > 0:
-        limit = max(256, min(limit, int(context) // 2))
+    def within(tokens):
+        return max(256, min(tokens, int(context) // 2)) if int(context) > 0 else tokens
+
+    limit = within(int(max_tokens))
+    payload = {"model": model.strip(), "messages": messages, "temperature": float(temperature), "max_tokens": limit}
+    tries = _effort_requests(backend, effort)
+    if thinking_room and effort in EFFORTS and effort != "none":
+        room = within(int(max_tokens) + (6000 if effort in ("minimal", "low") else 16000))
+        tries = [{**tries[0], "max_tokens": room}] + tries      # a server that refuses so many is asked with the usual limit
     with local_llm_idle.using(base):
-        reply = _request(base, "/chat/completions", {"model": model.strip(), "messages": messages,
-                                                     "temperature": float(temperature), "max_tokens": limit}, timeout=180)
+        for i, extra in enumerate(tries):
+            try:
+                reply = _request(base, "/chat/completions", {**payload, **extra}, timeout=600)
+                break
+            except RuntimeError as exc:
+                if i + 1 == len(tries) or not str(exc).startswith(("HTTP 400", "HTTP 422")):
+                    raise
+                if effort == "none" and not tries[i + 1]:
+                    print(f"[TJ_LLM] {base} does not know how to turn thinking off ({exc}); asking without it")
     if isinstance(reply, dict) and reply.get("error"):
         err = reply["error"]
         raise RuntimeError(err.get("message") if isinstance(err, dict) else str(err))
@@ -380,6 +442,9 @@ def _http_chat(backend, api_base, model, system, prompt, images, context, max_to
     if isinstance(text, list):
         text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
     finish = ((reply.get("choices") or [{}])[0]).get("finish_reason") or "stop"
+    if not (text or "").strip() and finish == "length":
+        raise RuntimeError(f"The model used all {extra.get('max_tokens', limit)} tokens before it began to answer, most likely for thinking. "
+                           "Raise max_tokens or choose a lower reasoning_effort.")
     return (text or "").strip(), reply.get("usage") or {}, finish
 
 
@@ -490,7 +555,7 @@ class LLMSession:
     def __init__(self, backend, clip=None, gguf_model="", mmproj_file=MMPROJ_NONE, chat_handler="Auto-detect", n_gpu_layers=-1,
                  n_ctx=4096, text_encoder_name="", clip_loader_type="Auto", api_base="", model="", context=0, max_image_px=1024,
                  temperature=0.7, strip_thinking=True, mtp=True, disable_thinking=False, reasoning_budget=-1,
-                 repeat_penalty=1.0, present_penalty=0.0, top_p=0.95, top_k=40):
+                 repeat_penalty=1.0, present_penalty=0.0, top_p=0.95, top_k=40, reasoning_effort=EFFORT_DEFAULT):
         if backend not in BACKENDS:
             raise ValueError(f"unknown backend: {backend}")
         self.backend, self.clip = backend, clip
@@ -500,12 +565,14 @@ class LLMSession:
         self.api_base, self.model, self.context, self.max_image_px = api_base, model, context, max_image_px
         self.temperature, self.strip_thinking, self.mtp = temperature, strip_thinking, mtp
         self.disable_thinking, self.reasoning_budget = disable_thinking, int(reasoning_budget)   # GGUF only, like the sampling values
+        self.reasoning_effort = reasoning_effort         # Open Router / Connect Custom only
         self.sampling = {"repeat_penalty": float(repeat_penalty), "present_penalty": float(present_penalty),
                          "top_p": float(top_p), "top_k": int(top_k)}
         self.label = {"GGUF / llama.cpp": gguf_model, "ComfyUI TextGenerate": text_encoder_name}.get(backend, model.strip())
         self._llm = self._handler = None
         self._vision = False
         self.unload_after_call = False  # callers that ask several times in one node run (Scene Maker)
+        self.thinking_room = False      # callers with small fixed token limits (Scene Maker)
 
     def _load_gguf(self, vision, seed):
         from llama_cpp import Llama
@@ -626,7 +693,8 @@ class LLMSession:
                     comfy.model_management.unload_all_models()
                     comfy.model_management.soft_empty_cache()
             else:
-                text, usage, finish = _http_chat(self.backend, self.api_base, self.model, system, prompt, images, self.context, max_tokens, self.temperature, self.max_image_px)
+                text, usage, finish = _http_chat(self.backend, self.api_base, self.model, system, prompt, images, self.context, max_tokens, self.temperature, self.max_image_px,
+                                                 self.reasoning_effort, self.thinking_room)
             usage = progress.finish(text, finish, usage)
         except Exception as exc:
             progress.fail(exc)
@@ -636,6 +704,16 @@ class LLMSession:
         if not text:
             raise RuntimeError("The model returned no text.")
         return text, usage
+
+    @contextmanager
+    def several_calls(self):
+        """Around all generate() calls of one node run: a local server of the Local LLM idle mode loads its model once, not for
+        every call. Closes the session at the end."""
+        try:
+            with local_llm_idle.using(self.api_base if self.backend == "Connect Custom" else ""):
+                yield self
+        finally:
+            self.close()
 
     def close(self):
         if self._llm is not None:
@@ -700,6 +778,7 @@ class TJ_CustomLLM:
                                     "tooltip": "GGUF: above 0 discourages any word already used. 0 = off."}),
                 "top_p": ("FLOAT", {"default": 0.95, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "GGUF: nucleus sampling. 1.0 = off."}),
                 "top_k": ("INT", {"default": 40, "min": 0, "max": 1000, "tooltip": "GGUF: pick from the K most likely tokens. 0 = off."}),
+                "reasoning_effort": REASONING_EFFORT_INPUT,
             },
         }
 
@@ -721,7 +800,7 @@ class TJ_CustomLLM:
             text_encoder_name="", clip_loader_type="Auto", api_base="", model="", context=0, max_image_px=1024,
             max_tokens=2000, temperature=0.7, seed=0, strip_thinking=True, mtp=True, model_format=NO_CHOICE,
             aesthetic="", vision_task=NO_CHOICE, camera_info="", disable_thinking=True, reasoning_budget=-1,
-            repeat_penalty=1.0, present_penalty=0.0, top_p=0.95, top_k=40, **kw):
+            repeat_penalty=1.0, present_penalty=0.0, top_p=0.95, top_k=40, reasoning_effort=EFFORT_DEFAULT, **kw):
         prompt = join_camera_info(prompt, camera_info)
         slots = [images] + [kw.get(f"image_{i}") for i in range(2, MAX_IMAGE_SLOTS + 1)]
         frames = [frame for batch in slots if batch is not None for frame in batch]   # slot order = <Picture N>
@@ -730,7 +809,7 @@ class TJ_CustomLLM:
         started = time.time()
         session = LLMSession(backend, clip, gguf_model, mmproj_file, chat_handler, n_gpu_layers, n_ctx, text_encoder_name,
                              clip_loader_type, api_base, model, context, max_image_px, temperature, strip_thinking, mtp,
-                             disable_thinking, reasoning_budget, repeat_penalty, present_penalty, top_p, top_k)
+                             disable_thinking, reasoning_budget, repeat_penalty, present_penalty, top_p, top_k, reasoning_effort)
         try:
             text, usage = session.generate(prompt, system, frames, max_tokens, seed)
         finally:
@@ -780,8 +859,7 @@ async def connect(request):
     def test():
         started = time.time()
         try:
-            listing = _request(base, "/models", None, timeout=15)
-            ids = [m.get("id") for m in (listing.get("data") or listing.get("models") or []) if isinstance(m, dict) and m.get("id")]
+            ids = [m["id"] for m in _model_entries(base)]
             return {"ok": True, "models": ids[:200], "modelFound": (model in ids) if model and ids else None,
                     "ms": int((time.time() - started) * 1000)}
         except RuntimeError:
@@ -797,6 +875,24 @@ async def connect(request):
     result = await asyncio.get_running_loop().run_in_executor(None, test)
     result["keyStored"] = bool(_key_for(base))
     return web.json_response(result)
+
+
+@_route("post", "/efforts")
+async def efforts(request):
+    """The thinking levels of one model. Body: {base_url, model}. Open Router is only asked when its key is stored."""
+    data = await request.json()
+    base, model = _base(data.get("base_url")), (data.get("model") or "").strip()
+
+    def ask():
+        if _is_openrouter(base) and base not in _MODEL_LISTS and not _key_for(base):
+            return []
+        try:
+            return _model_entries(base, timeout=6, fresh=False)
+        except (RuntimeError, OSError, ValueError):
+            return []                                           # not running, or no list: the common levels
+
+    entries = await asyncio.get_running_loop().run_in_executor(None, ask)
+    return web.json_response({"ok": True, **_effort_levels(base, entries, model)})
 
 
 @_route("get", "/status")
