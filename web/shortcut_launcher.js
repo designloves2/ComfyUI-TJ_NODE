@@ -90,7 +90,7 @@ async function tjOpenShortcut(target) {
     try {
         const res = await api.fetchApi("/tj/shortcut/open", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "X-TJ-Shortcut": "1" },
             body: JSON.stringify({ target: target || "" })
         });
         const data = await res.json().catch(() => ({}));

@@ -13,6 +13,8 @@ from aiohttp import web
 from PIL import Image
 import server
 
+from .local_guard import refusal
+
 ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tiff", ".tif"}
 
 
@@ -398,20 +400,6 @@ def _vgc_is_video(path):
     return os.path.splitext(path)[1].lower() in VIDEO_EXTENSIONS
 
 
-def _vgc_is_loopback(host):
-    """host 문자열이 루프백 주소인지 판정. IPv4-mapped IPv6(::ffff:127.x)도 처리."""
-    if not host:
-        return False
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    mapped = getattr(ip, "ipv4_mapped", None)
-    if mapped is not None:
-        ip = mapped
-    return ip.is_loopback
-
-
 def _vgc_local_only(request):
     """외부/LAN 접근 차단.
 
@@ -425,11 +413,11 @@ def _vgc_local_only(request):
     허용 시 None, 차단 시 aiohttp 응답 객체를 반환한다."""
     if os.environ.get("TJ_VGC_ALLOW_REMOTE", "").strip().lower() in ("1", "true", "yes", "on"):
         return None
-    if _vgc_is_loopback(request.remote):
+    reason = refusal(request)
+    if reason is None:
         return None
     return web.json_response(
-        {"success": False, "error": "Local (loopback) requests only. "
-         "Set TJ_VGC_ALLOW_REMOTE=1 to allow trusted remote access."},
+        {"success": False, "error": reason + " Set TJ_VGC_ALLOW_REMOTE=1 to allow trusted remote access."},
         status=403,
     )
 

@@ -5,6 +5,14 @@
 ---
 ## [Unreleased]
 
+### [Security]
+- **Shortcut Launcher (TJ)**: a web page could make this PC open local files or programs through DNS rebinding while ComfyUI was running. The route now only answers a page opened as `127.0.0.1` / `localhost` on the PC itself and needs a header only our page sends. The unused route `/tj/shortcut/browse` is removed. / 악성 웹페이지가 DNS rebinding으로 PC의 파일·프로그램을 열게 할 수 있던 문제 수정. 이제 그 PC에서 `127.0.0.1`/`localhost`로 연 화면에서만 동작.
+- **LLM (TJ), Scene Maker (TJ)**: the saved OpenRouter key was sent to any address that merely contained `openrouter.ai` (for example a look-alike in a shared workflow). It now goes to the host `openrouter.ai` only. / 주소에 `openrouter.ai`라는 글자만 있어도 저장된 OpenRouter 키를 보내던 문제 수정. 정확히 그 호스트일 때만 보냄.
+- LLM, PromptDB, Asset Library, Video Grid Comparer and Image Folder Loader routes use the same stricter check (`core/local_guard.py`). / LLM, PromptDB, 에셋 라이브러리, Video Grid Comparer, Image Folder Loader 라우트도 같은 검사를 사용.
+
+### [Changed]
+- ComfyUI opened through a tunnel or another domain name: these functions now need that address in `"allowed_origins"` of `<ComfyUI user folder>/tj_reflib.json`, for example `{"allowed_origins": ["https://comfy.example.com"]}`. The error message shows the exact file and address. Shortcut Launcher does not work through a tunnel. / 터널이나 다른 도메인으로 ComfyUI를 열면 위 기능들은 그 주소를 `tj_reflib.json`의 `"allowed_origins"`에 넣어야 동작(오류 문구에 파일과 주소 표시). Shortcut Launcher는 터널로는 동작하지 않음.
+
 ---
 ## [2.43.0] - 2027-01-01
 

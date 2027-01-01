@@ -8,7 +8,6 @@ Two nodes:
 """
 
 import base64
-import ipaddress
 import json
 import os
 import re
@@ -45,6 +44,7 @@ except Exception:
 try:
     from server import PromptServer
     from aiohttp import web
+    from ...core.local_guard import refusal
 except Exception:
     PromptServer = None
     web = None
@@ -980,41 +980,11 @@ class TJ_PromptDBBridge:
 
 # ── Local API: gallery listing + row update for the Loader's JS grid ───────────
 
-def _is_loopback(host):
-    if not host:
-        return False
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    mapped = getattr(ip, "ipv4_mapped", None)
-    if mapped is not None:
-        ip = mapped
-    return ip.is_loopback
-
-
 def _local_only(request):
-    """Block non-loopback and cross-origin requests (same guard as Shortcut Launcher's).
-
-    These routes read, write, copy and create files on disk. Two distinct threats:
-    a remote caller reaching the port, and a malicious page open in the user's own browser
-    silently POSTing to 127.0.0.1 (CSRF) — the latter *passes* a loopback check, since the
-    request really does originate locally. Requiring a same-origin Origin/Referer closes it
-    while the node's own UI, served from this very origin, keeps working.
-
-    The promptDB sandbox already caps the blast radius to that one folder; this keeps a
-    drive-by page from trashing the user's libraries inside it.
-    """
-    if not _is_loopback(request.remote):
-        return web.json_response({"ok": False, "error": "Local (loopback) requests only."}, status=403)
-
-    host_header = request.headers.get("Host", "")
-    origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
-    if host_header and origin:
-        origin_host = origin.split("://", 1)[-1].split("/", 1)[0]
-        if origin_host != host_header:
-            return web.json_response({"ok": False, "error": "Cross-origin requests are not allowed."}, status=403)
-    return None
+    """These routes read, write, copy and create files on disk: only for ComfyUI's own page on this PC (core/local_guard.py).
+    The promptDB sandbox already caps the blast radius to that one folder."""
+    reason = refusal(request)
+    return None if reason is None else web.json_response({"ok": False, "error": reason}, status=403)
 
 
 def _thumbnail_data_uri(thumb_path: str) -> str:

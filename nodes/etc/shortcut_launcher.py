@@ -1,56 +1,23 @@
 # nodes/etc/shortcut_launcher.py
-import ipaddress
 import os
 import sys
 import webbrowser
 from aiohttp import web
 from server import PromptServer
 
-
-def _is_loopback(host):
-    if not host:
-        return False
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    mapped = getattr(ip, "ipv4_mapped", None)
-    if mapped is not None:
-        ip = mapped
-    return ip.is_loopback
+from ...core.local_guard import refusal
 
 
 def _local_only(request):
-    """Block non-loopback and cross-origin requests.
-
-    This route launches local files/apps on the machine running ComfyUI, so it
-    must never be reachable by an unauthenticated remote caller or by a
-    malicious page in the user's browser (CSRF) — either could otherwise
-    trigger arbitrary local code execution via os.startfile(). Requiring a
-    loopback source plus a same-origin Origin/Referer header closes both
-    paths while leaving the node's own UI (served from this same origin)
-    working normally. Remote access is intentionally not configurable —
-    shortcuts always execute on the machine running ComfyUI, never elsewhere.
-
-    Returns None if the request is allowed, or an aiohttp response if blocked.
-    """
-    if not _is_loopback(request.remote):
-        return web.json_response(
-            {"ok": False, "error": "blocked_remote", "message": "Shortcuts only run locally on the machine running ComfyUI."},
-            status=403,
-        )
-
-    host_header = request.headers.get("Host", "")
-    origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
-    if host_header:
-        origin_host = origin.split("://", 1)[-1].split("/", 1)[0]
-        if origin and origin_host != host_header:
-            return web.json_response(
-                {"ok": False, "error": "blocked_cross_origin", "message": "Cross-origin requests are not allowed."},
-                status=403,
-            )
-
-    return None
+    """This route starts files and apps on the PC that runs ComfyUI, so it only answers ComfyUI's own page opened on that
+    PC as localhost / 127.0.0.1: no other computer, no other web site, no tunnel address (core/local_guard.py). The header
+    is set by web/shortcut_launcher.js; a page of another site cannot send it. None = allowed, else the response."""
+    reason = refusal(request, this_pc_only=True)
+    if reason is None and request.headers.get("X-TJ-Shortcut") != "1":
+        reason = "Reload the page (F5) and try again."
+    if reason is None:
+        return None
+    return web.json_response({"ok": False, "error": "blocked", "message": reason}, status=403)
 
 
 class TJShortcutLauncher:
@@ -70,26 +37,6 @@ class TJShortcutLauncher:
 def _is_url(target: str) -> bool:
     t = (target or "").strip().lower()
     return t.startswith("http://") or t.startswith("https://")
-
-
-@PromptServer.instance.routes.get("/tj/shortcut/browse")
-async def tj_shortcut_browse(request):
-    blocked = _local_only(request)
-    if blocked is not None:
-        return blocked
-    try:
-        import tkinter as tk
-        from tkinter import filedialog
-
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        path = filedialog.askdirectory(title="Select Shortcut Folder")
-        root.destroy()
-
-        return web.json_response({"ok": True, "path": path or ""})
-    except Exception as e:
-        return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
 @PromptServer.instance.routes.post("/tj/shortcut/open")

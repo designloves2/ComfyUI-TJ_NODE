@@ -88,11 +88,6 @@ def set_root(path):
     return path
 
 
-def allowed_origins():
-    """Extra web origins (e.g. the web twin) the REST guard accepts; empty by default."""
-    return [str(o).rstrip("/").lower() for o in _read_config().get("allowed_origins", [])]
-
-
 def contain(rel):
     """Absolute path of a root-relative path; refuses anything that escapes the root."""
     root = os.path.realpath(get_root())

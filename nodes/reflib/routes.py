@@ -4,13 +4,13 @@
 # {ok:false, code, detail}; matching problems found by resolve are HTTP 200 inside the report.
 
 import asyncio
-import ipaddress
 import os
 
 from aiohttp import web
 
 from server import PromptServer
 
+from ...core.local_guard import refusal
 from . import bundle, encode_cache, media
 from . import library as lib
 from .resolve import resolve
@@ -19,22 +19,8 @@ PREFIX = "/tj_node/reflib"
 
 
 def _guard(request):
-    host = request.remote
-    try:
-        ip = ipaddress.ip_address(host)
-        ip = getattr(ip, "ipv4_mapped", None) or ip
-        loopback = ip.is_loopback
-    except ValueError:
-        loopback = False
-    if not loopback:
-        return web.json_response({"ok": False, "code": "FORBIDDEN", "detail": "Local (loopback) requests only."}, status=403)
-    origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
-    host_header = request.headers.get("Host", "")
-    origin_root = "/".join(origin.split("/", 3)[:3]).lower()
-    same_host = origin.split("://", 1)[-1].split("/", 1)[0] == host_header
-    if host_header and origin and not same_host and origin_root not in lib.allowed_origins():
-        return web.json_response({"ok": False, "code": "FORBIDDEN", "detail": "Cross-origin requests are not allowed."}, status=403)
-    return None
+    reason = refusal(request, listed_origins=True)
+    return None if reason is None else web.json_response({"ok": False, "code": "FORBIDDEN", "detail": reason}, status=403)
 
 
 def _route(method, path):

@@ -32,7 +32,7 @@ import comfy.model_prefetch
 import comfy.utils
 from server import PromptServer
 
-from ...core import local_llm_idle
+from ...core import local_guard, local_llm_idle
 from ._llm_utils import (
     AESTHETIC_DESCRIPTORS, AESTHETIC_OPTIONS, LANGUAGE_INSTRUCTION, MODEL_FORMAT_INSTRUCTIONS, MODEL_FORMAT_OPTIONS,
     OUTPUT_ONLY_INSTRUCTION, CLIP_LOADER_TYPE_OPTIONS, DEFAULT_GGUF_MODEL, DEFAULT_MMPROJ_MODEL, DEFAULT_TEXT_ENCODER_MODEL, MMPROJ_NONE,
@@ -83,9 +83,14 @@ def _base(base_url):
     return url
 
 
+def _is_openrouter(base):
+    """The host itself: a look-alike such as openrouter.ai.example.com must never get the OpenRouter key."""
+    return urllib.parse.urlsplit(base).hostname == "openrouter.ai"
+
+
 def _key_name(base):
     """Variable name in customLLM/.env: OPENROUTER_API_KEY for OpenRouter, LLM_KEY::<url> otherwise."""
-    return "OPENROUTER_API_KEY" if "openrouter.ai" in base else f"LLM_KEY::{base}"
+    return "OPENROUTER_API_KEY" if _is_openrouter(base) else f"LLM_KEY::{base}"
 
 
 def _read_env_file():
@@ -121,7 +126,7 @@ def _key_for(base):
     key = _KEYS.get(base, "")
     if not key:
         key = _read_env_file().get(_key_name(base), "").strip()
-        if not key and "openrouter.ai" in base:
+        if not key and _is_openrouter(base):
             key = (os.environ.get("OPENROUTER_API_KEY") or os.environ.get("LLM_KEY") or "").strip()
         if key:
             _KEYS[base] = key
@@ -741,19 +746,8 @@ class TJ_CustomLLM:
 # ── routes (loopback + same-origin only, like the other TJ routes) ──────────────────────────
 
 def _guard(request):
-    try:
-        ip = ipaddress.ip_address(request.remote)
-        ip = getattr(ip, "ipv4_mapped", None) or ip
-        loopback = ip.is_loopback
-    except ValueError:
-        loopback = False
-    if not loopback:
-        return web.json_response({"ok": False, "error": "Local (loopback) requests only."}, status=403)
-    origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
-    host = request.headers.get("Host", "")
-    if host and origin and origin.split("://", 1)[-1].split("/", 1)[0] != host:
-        return web.json_response({"ok": False, "error": "Cross-origin requests are not allowed."}, status=403)
-    return None
+    reason = local_guard.refusal(request)
+    return None if reason is None else web.json_response({"ok": False, "error": reason}, status=403)
 
 
 def _route(method, path):

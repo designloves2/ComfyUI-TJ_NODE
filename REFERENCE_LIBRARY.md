@@ -116,6 +116,7 @@ API에서 `"12"`만 넣어도 되고, 예전 형식(`1: Hero [character]`)도 �
 
 가드: 루프백 + 동일 출처만 허용. 다른 웹 출처(웹 트윈 등)를 허용하려면
 `<ComfyUI user 폴더>/tj_reflib.json`의 `"allowed_origins": ["https://..."]`에 추가(기본은 비어 있음).
+ComfyUI를 터널 등 다른 도메인 이름으로 열 때도 그 주소를 여기에 넣어야 합니다. 이 목록은 LLM (TJ), PromptDB 등 TJ_NODE의 다른 로컬 기능에도 함께 적용됩니다(`core/local_guard.py`).
 
 ## 알려진 제한
 
